@@ -3,34 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c3f2b">
 <title>ตรวจ PCB</title>
+<link rel="preload" href="fonts/plex-thai-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="icon.svg">
 <script src="app.js" defer></script>
 </head>
-<body>
+<body class="at-start">
 <header>
-  <h1>ตรวจ PCB</h1>
+  <h1><img src="icon.svg" alt="" width="28" height="28">ตรวจ PCB</h1>
   <span id="file-name"></span>
-  <button id="again" class="plain" hidden>เปลี่ยนบอร์ด</button>
+  <button id="again" class="quiet" hidden>เปลี่ยนบอร์ด</button>
 </header>
 
 <main id="start">
+  <div class="intro">
+    <h2>ตรวจบอร์ดก่อนส่งผลิต</h2>
+    <p>ใส่ไฟล์ Gerber แล้วดูว่าเส้นไฟกว้างพอกับกระแสไหม และมีทองแดงตรงไหนชิดรู ชิดขอบ หรือชิดกันเกินไป</p>
+    <svg class="demo" viewBox="0 0 440 190" role="img" aria-label="ตัวอย่าง: เส้น +12V กว้าง 0.25 มิลลิเมตร แต่ที่ 2 แอมป์ควรกว้าง 0.78 มิลลิเมตร">
+      <g class="demo-trace">
+        <path d="M58 60H150L185 95H330" stroke-width="6"/>
+        <path d="M58 160H382" stroke-width="18"/>
+      </g>
+      <g class="demo-pad">
+        <circle cx="50" cy="60" r="17"/><circle cx="338" cy="95" r="17"/><circle cx="50" cy="160" r="17"/><circle cx="390" cy="160" r="17"/>
+      </g>
+      <g class="demo-hole">
+        <circle cx="50" cy="60" r="8"/><circle cx="338" cy="95" r="8"/><circle cx="50" cy="160" r="8"/><circle cx="390" cy="160" r="8"/>
+      </g>
+      <rect class="demo-box" x="84" y="42" width="226" height="71" rx="3"/>
+      <text x="84" y="28">+12V ที่ 2 A: กว้าง 0.25 ควร 0.78 mm</text>
+    </svg>
+  </div>
+
   <form id="upload">
-    <h2>ใส่ไฟล์ Gerber ของบอร์ด</h2>
-    <p>รองรับบอร์ด 1–2 ชั้นจาก KiCad และ EasyEDA</p>
     <label class="drop" id="drop">
       <input type="file" id="gerber" accept=".zip" required>
-      <strong id="gerber-name">ลากไฟล์ .zip มาวาง หรือคลิกเพื่อเลือก</strong>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <strong id="gerber-name">ลากไฟล์ Gerber (.zip) มาวาง</strong>
+      <span id="gerber-hint">หรือคลิกเพื่อเลือกไฟล์</span>
     </label>
-    <label class="extra">
-      <span>ไฟล์ PCB ของ EasyEDA (.json) ถ้ามี</span>
-      <input type="file" id="design" accept=".json">
-      <small>Gerber จาก EasyEDA ไม่มีชื่อเส้น ใส่ไฟล์นี้แล้วโปรแกรมจะหาเส้นไฟให้</small>
-    </label>
-    <button id="open" disabled>เปิดบอร์ด</button>
+    <div class="extra">
+      <label class="file" for="design">ไฟล์ PCB ของ EasyEDA (.json) <span>ไม่มีก็ได้</span></label>
+      <input type="file" id="design" accept=".json" aria-describedby="design-help">
+      <small id="design-help">Gerber จาก EasyEDA ไม่มีชื่อเส้น ใส่ไฟล์นี้แล้วระบบจะช่วยหาเส้นไฟให้</small>
+    </div>
+    <button id="open" class="main" disabled>เปิดบอร์ด</button>
     <p class="error" id="upload-error" role="alert"></p>
-    <small>ไฟล์ของคุณใช้ตรวจเท่านั้น ไม่ถูกบันทึกลงดิสก์ถาวร และหายไปเองภายใน 1 ชั่วโมงหลังเลิกใช้</small>
+    <small>รองรับบอร์ด 1–2 ชั้นจาก KiCad และ EasyEDA ไฟล์ของคุณใช้ตรวจเท่านั้น และถูกลบภายใน 1 ชั่วโมงหลังเลิกใช้</small>
   </form>
 </main>
 
@@ -38,25 +59,34 @@
   <section id="view" aria-label="ภาพบอร์ด">
     <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="tools">
-      <button data-layer="top" aria-pressed="true">ด้านบน</button>
-      <button data-layer="bottom" aria-pressed="false">ด้านล่าง</button>
-      <button id="fit">เห็นทั้งบอร์ด</button>
+      <div class="switch" role="group" aria-label="ด้านของบอร์ด">
+        <button data-layer="top" aria-pressed="true">ด้านบน</button>
+        <button data-layer="bottom" aria-pressed="false">ด้านล่าง</button>
+      </div>
+      <div class="switch" role="group" aria-label="ซูม">
+        <button id="zoom-out" aria-label="ซูมออก">−</button>
+        <button id="zoom-in" aria-label="ซูมเข้า">+</button>
+        <button id="fit">ทั้งบอร์ด</button>
+      </div>
     </div>
+    <ul class="key" aria-label="ความหมายของสี">
+      <li class="k-copper">ทองแดง</li><li class="k-pad">pad</li><li class="k-rail">เส้นไฟ</li><li class="k-issue">จุดที่ควรแก้</li>
+    </ul>
     <div id="picked" hidden>
       <span id="picked-name"></span>
-      <button id="picked-add">ตั้งเป็นเส้นไฟ</button>
+      <button id="picked-add" class="main">ตั้งเป็นเส้นไฟ</button>
     </div>
   </section>
   <aside>
     <section>
-      <h2>เส้นไฟ</h2>
+      <h2>เส้นไฟและกระแสสูงสุด</h2>
       <p id="rails-note"></p>
       <div id="rails"></div>
-      <button id="check">ตรวจ</button>
+      <button id="check" class="main">ตรวจบอร์ด</button>
       <p class="error" id="check-error" role="alert"></p>
     </section>
     <section id="result" hidden>
-      <h2 id="result-title"></h2>
+      <h2 id="result-title" role="status"></h2>
       <ol id="issues"></ol>
       <div id="skipped-box"><h3>ยังไม่ได้ตรวจ</h3><ul id="skipped"></ul></div>
       <small>เป็นการตรวจเบื้องต้น ควรตรวจ DRC ในโปรแกรมออกแบบและดูกติกาของโรงงานก่อนสั่งผลิต</small>

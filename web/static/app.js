@@ -29,6 +29,7 @@ async function call(url, options) {
 async function busy(button, text, errorBox, work) {
   const label = button.textContent;
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   button.textContent = text;
   errorBox.textContent = '';
   try {
@@ -37,6 +38,7 @@ async function busy(button, text, errorBox, work) {
     errorBox.textContent = e.message;
   } finally {
     button.disabled = false;
+    button.removeAttribute('aria-busy');
     button.textContent = label;
   }
 }
@@ -44,7 +46,8 @@ async function busy(button, text, errorBox, work) {
 /* ---------- อัปโหลด ---------- */
 function showFile() {
   const f = $('gerber').files[0];
-  $('gerber-name').textContent = f ? f.name : 'ลากไฟล์ .zip มาวาง หรือคลิกเพื่อเลือก';
+  $('gerber-name').textContent = f ? f.name : 'ลากไฟล์ Gerber (.zip) มาวาง';
+  $('gerber-hint').textContent = f ? 'คลิกเพื่อเปลี่ยนไฟล์' : 'หรือคลิกเพื่อเลือกไฟล์';
   $('open').disabled = !f;
 }
 $('gerber').onchange = showFile;
@@ -60,7 +63,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
 }
 $('upload').onsubmit = e => {
   e.preventDefault();
-  busy($('open'), 'กำลังอ่านบอร์ด…', $('upload-error'), async () => {
+  busy($('open'), 'กำลังอ่านบอร์ด อาจใช้เวลาราว 10 วินาที', $('upload-error'), async () => {
     const form = new FormData();
     form.append('gerber', $('gerber').files[0]);
     if ($('design').files[0]) form.append('design', $('design').files[0]);
@@ -72,6 +75,7 @@ $('again').onclick = () => {
   showFile();
   $('work').hidden = $('again').hidden = true;
   $('start').hidden = false;
+  document.body.classList.add('at-start');
   $('file-name').textContent = '';
 };
 
@@ -82,9 +86,10 @@ function start(data) {
   rails = Object.keys(board.groups).filter(n => board.roles[n] === 'power')
     .map(name => ({name, groups: board.groups[name], amps: '', parts: board.parts[name] || []}));
   issues = [];
-  picked = null;
+  picked = view = null;
   $('file-name').textContent = $('gerber').files[0].name;
   $('start').hidden = true;
+  document.body.classList.remove('at-start');
   $('work').hidden = $('again').hidden = false;
   $('result').hidden = true;
   $('check-error').textContent = '';
@@ -116,7 +121,7 @@ function draw() {
 function paint() {
   const rail = new Set(rails.flatMap(r => r.groups)), on = new Set(picked?.groups);
   for (const p of board.paths) {
-    p.node.setAttribute('class', ['copper', p.layer, p.layer !== layer && 'back', rail.has(p.group) && 'rail',
+    p.node.setAttribute('class', ['copper', p.pad && 'pad', p.layer !== layer && 'back', rail.has(p.group) && 'rail',
       on.has(p.group) && 'on'].filter(Boolean).join(' '));
   }
 }
@@ -133,13 +138,36 @@ for (const b of document.querySelectorAll('[data-layer]')) b.onclick = () => set
 function setView(v) {
   view = v;
   $('board').setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  // หมายเลขจุดต้องอ่านออกเท่าเดิมไม่ว่าจะซูมแค่ไหน
+  const box = $('board').getBoundingClientRect(), size = 17 * Math.max(v.w / box.width, v.h / box.height);
+  for (const t of board.boxes.querySelectorAll('.tag')) t.setAttribute('font-size', size);
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let flight = 0;
+function flyTo(to) {
+  const from = view, begin = performance.now(), me = ++flight;
+  if (!from || calm.matches || document.hidden) return setView(to);
+  const step = now => {
+    if (me !== flight) return;
+    const t = Math.min(1, (now - begin) / 280), k = 1 - (1 - t) ** 3;
+    setView(Object.fromEntries(['x', 'y', 'w', 'h'].map(a => [a, from[a] + (to[a] - from[a]) * k])));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 function zoomTo([x1, y1, x2, y2], margin) {
   const w = x2 - x1 + 2 * margin, h = y2 - y1 + 2 * margin;
-  setView({x: x1 - margin, y: -y2 - margin, w, h});
+  flyTo({x: x1 - margin, y: -y2 - margin, w, h});
 }
-const fit = () => zoomTo(board.bounds, Math.max(board.bounds[2] - board.bounds[0], board.bounds[3] - board.bounds[1]) * .08);
+function fit() {  // เผื่อที่บนล่างให้แถบปุ่มและคำอธิบายสี จะได้ไม่บังบอร์ด
+  const [x1, y1, x2, y2] = board.bounds, box = $('board').getBoundingClientRect();
+  const k = Math.max((x2 - x1) / (box.width - 48), (y2 - y1) / (box.height - 144)), w = k * box.width, h = k * box.height;
+  flyTo({x: (x1 + x2 - w) / 2, y: -(y1 + y2 + h) / 2, w, h});
+}
 $('fit').onclick = fit;
+for (const [id, k] of [['zoom-in', .7], ['zoom-out', 1 / .7]]) {
+  $(id).onclick = () => zoomAt([view.x + view.w / 2, view.y + view.h / 2], k);
+}
 
 function toBoard(e) {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('board').getScreenCTM().inverse());
@@ -147,6 +175,7 @@ function toBoard(e) {
 }
 function zoomAt([x, y], k) {
   const w = view.w * k;
+  flight++;
   if (w < .5 || w > 5000) return;
   setView({x: x - (x - view.x) * k, y: y - (y - view.y) * k, w, h: view.h * k});
 }
@@ -171,6 +200,7 @@ $('board').onpointermove = e => {
   if (!moved && fingers.size === 1 && Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) < 4) return;
   moved = true;
   $('board').classList.add('drag');
+  flight++;
   if (fingers.size === 1) {
     const [ax, ay] = toBoard(last), [bx, by] = toBoard(e);
     setView({...view, x: view.x + ax - bx, y: view.y + ay - by});
@@ -225,9 +255,9 @@ function stale() {
 function drawRails() {
   const named = Object.keys(board.groups).length;
   $('rails-note').textContent = !named
-    ? 'Gerber นี้ไม่มีชื่อเส้น คลิกเส้นไฟบนภาพ แล้วกด "ตั้งเป็นเส้นไฟ"'
+    ? 'ไฟล์นี้ไม่มีชื่อเส้น คลิกเส้นไฟบนภาพ แล้วกด "ตั้งเป็นเส้นไฟ"'
     : (board.roles_by === 'model' ? 'AI หาเส้นไฟให้แล้ว' : board.roles_by === 'mixed' ? 'AI ช่วยหาเส้นไฟบางส่วน ที่เหลือเดาจากชื่อ' : 'เดาเส้นไฟจากชื่อ')
-      + ' ตรวจดูอีกครั้งแล้วกรอกกระแสสูงสุด ถ้าขาดเส้นไหนให้คลิกบนภาพ';
+      + ' ตรวจดูอีกครั้งแล้วกรอกกระแส ถ้าขาดเส้นไหนให้คลิกบนภาพ';
   $('rails').replaceChildren(...rails.map(r => {
     const name = el('input', {value: r.name, maxLength: 60, ariaLabel: 'ชื่อเส้นไฟ', oninput: () => { r.name = name.value; stale(); }});
     const amps = el('input', {type: 'number', min: .01, max: 100, step: 'any', value: r.amps, placeholder: '0.0',
@@ -238,7 +268,7 @@ function drawRails() {
       stale();
       pick(undefined);
     }});
-    const row = el('div', {className: 'rail-row'}, name, amps, 'A', remove);
+    const row = el('div', {className: 'rail-row'}, name, el('div', {className: 'amps'}, amps, el('span', {textContent: 'A'})), remove);
     if (r.parts.length) row.append(el('small', {textContent: r.parts.slice(0, 4).join(', ')}));
     row.onfocusin = () => {
       picked = {name: r.name, rail: r, groups: r.groups};
@@ -262,8 +292,8 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   issues = result.issues;
   $('result').hidden = false;
   $('result-title').textContent = issues.length ? `พบ ${issues.length} เรื่อง` : 'ไม่พบปัญหาในข้อที่ตรวจ';
-  $('issues').replaceChildren(...issues.map(i => {
-    const b = el('button', {onclick: () => showIssue(i, b)}, el('span', {textContent: i.text}));
+  $('issues').replaceChildren(...issues.map((i, n) => {
+    const b = el('button', {onclick: () => showIssue(i, b)}, el('b', {textContent: n + 1}), el('span', {textContent: i.text}), gauge(i));
     return el('li', {}, b);
   }));
   $('skipped-box').hidden = !result.skipped.length;
@@ -272,14 +302,25 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   drawBoxes();
 });
 
+function gauge(i) {
+  const row = el('span', {className: 'gauge'}, el('strong', {textContent: `${i.measured.toFixed(2)} mm`}));
+  const bar = svgEl('svg', {viewBox: '0 0 100 8', preserveAspectRatio: 'none', 'aria-hidden': true}, row);
+  svgEl('rect', {width: Math.max(2, 100 * i.measured / i.required), height: 8}, bar);
+  row.append(el('span', {textContent: `ควร ${i.required.toFixed(2)} mm`}));
+  return row;
+}
+
 function drawBoxes(active) {
   board.boxes.replaceChildren();
-  for (const i of issues) {
+  for (const [n, i] of issues.entries()) {
     if (i.layer !== layer) continue;
     for (const [x1, y1, x2, y2] of i.boxes) {
       svgEl('rect', {class: i === active ? 'box on' : 'box', x: x1, y: y1, width: x2 - x1, height: y2 - y1}, board.boxes);
     }
+    const [x1, , , y2] = i.boxes[0];
+    svgEl('text', {class: 'tag', x: x1, y: -y2, dy: '-.3em', transform: 'scale(1,-1)'}, board.boxes).textContent = n + 1;
   }
+  if (view) setView(view);
 }
 function showIssue(i, button) {
   for (const b of $('issues').querySelectorAll('button')) b.classList.toggle('on', b === button);

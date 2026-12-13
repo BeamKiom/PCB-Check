@@ -109,11 +109,12 @@ def _line(coords):
 def _drawing(board):
     copper = {}
     for p in board.pieces:
-        copper.setdefault((p.layer, p.group), []).append(_path(p.shape.simplify(DETAIL)))
+        copper.setdefault((p.kind == 'pad', p.layer, p.group), []).append(_path(p.shape.simplify(DETAIL)))
     shapes = [p.shape for p in board.pieces] + ([board.outline] if board.outline is not None else [])
     return {
         'bounds': [round(float(v), 3) for v in shapely.total_bounds(shapes)],
-        'copper': [{'layer': layer, 'group': int(g), 'path': ''.join(d)} for (layer, g), d in copper.items()],
+        'copper': [{'layer': layer, 'group': int(g), 'pad': pad, 'path': ''.join(d)}
+                   for (pad, layer, g), d in sorted(copper.items())],  # เรียงให้ pad วาดทับเส้น
         'holes': ''.join(_path(h.shape.simplify(DETAIL)) for h in board.holes),
         'outline': ''.join(_line(s.coords) for s in shapely.get_parts(board.outline)) if board.outline is not None else '',
         'names': {int(g): n for g, n in board.group_names.items()}}
