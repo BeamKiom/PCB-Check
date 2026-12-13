@@ -111,3 +111,45 @@ def test_same_ring_problem_is_one_issue_with_many_boxes(make_board):
 
 def test_thin_diagonal_trace(make_board):
     assert rules(run(make_board(top=[('line', 5.123, 5.456, 14.789, 11.357, 0.254, '+12V')]), P12V=2)) == ['power_width']
+
+
+WIDE = [('line', 5, 5, 15, 5, 1, '+12V')]
+SQUARE = [(0, 0, 20, 0), (20, 0, 20, 20), (20, 20, 0, 20), (0, 20, 0, 0)]
+
+
+def test_closed_outline_is_fine(make_board):
+    assert run(make_board(top=WIDE)).outline_open is None
+    # เส้นเกิน (เช่น แนวตัด) และช่องเจาะข้างในไม่ใช่ขอบแหว่ง
+    extra = [(0, 10, 25, 10), (8, 8, 9, 8), (9, 8, 9, 9), (9, 9, 8, 8)]
+    assert run(make_board(top=WIDE, outline=SQUARE + extra)).outline_open is None
+    # ปลายไม่ตรงกันระดับการปัดเศษ
+    assert run(make_board(top=WIDE, outline=SQUARE[:3] + [(0, 20, 0, .005)])).outline_open is None
+
+
+def test_open_outline_is_reported(make_board):
+    r = run(make_board(top=WIDE, outline=SQUARE[:3] + [(0, 20, 0, .2)]))
+    assert '0.20 mm' in r.outline_open.text and len(r.outline_open.boxes) == 1
+    x1, y1, x2, y2 = r.outline_open.boxes[0]
+    assert x1 < 0 < x2 and y1 < 0 and y2 > .2
+    assert not any('ขอบ' in s for s in r.passed)
+    # ขาดไปทั้งด้าน และช่องข้างในที่ปิดสนิทต้องไม่ทำให้ดูเหมือนปิด
+    inner = [(8, 8, 9, 8), (9, 8, 9, 9), (9, 9, 8, 8)]
+    r = run(make_board(top=WIDE, outline=SQUARE[:3] + inner))
+    assert '20.00 mm' in r.outline_open.text and len(r.outline_open.boxes) == 2
+
+
+def test_passed_checks_are_listed_with_numbers(make_board):
+    r = run(make_board(top=WIDE, pth=[(5, 5, .4)]), P12V=2)
+    assert r.issues == [] and any('+12V' in s and '1.00 mm' in s and '0.78 mm' in s for s in r.passed)
+    assert len(r.passed) == 6  # ความกว้าง, รู, ระยะห่าง, ขอบ, วงรอบรู, ขอบปิด
+
+
+def test_failed_or_skipped_checks_are_not_listed_as_passed(make_board):
+    r = run(make_board(top=[('line', 5, 5, 15, 5, .254, '+12V'), ('line', 5, 5.3, 15, 5.3, .254, 'B')], outline=None), P12V=2, P5V=1)
+    assert sorted(rules(r)) == ['copper_gap', 'power_width'] and r.passed == []
+
+
+def test_thin_line_inside_wide_copper_passes_without_a_false_width(make_board):
+    top = [('rect', 4, 4, 12, 3, '+12V', 'D'), ('line', 5, 5, 15, 5, .254, '+12V')]
+    (text,) = [s for s in run(make_board(top=top), P12V=2).passed if '+12V' in s]
+    assert '0.25' not in text and '0.78 mm' in text

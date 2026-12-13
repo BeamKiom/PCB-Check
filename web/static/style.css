@@ -135,7 +135,10 @@ aside small, #rails-note { color: var(--ink-soft); }
 .gauge strong { color: var(--danger); }
 .gauge svg { width: 100%; height: 8px; border-radius: 4px; background: #cfdad3; }
 .gauge rect { fill: var(--danger); }
-#skipped-box { margin-bottom: 16px; }
+#passed-box, #skipped-box { margin-bottom: 16px; }
+#passed { margin: 4px 0 0; padding: 0; list-style: none; font-size: 15px; }
+#passed li { position: relative; padding: 2px 0 2px 26px; }
+#passed li::before { content: ""; position: absolute; left: 6px; top: 8px; width: 6px; height: 11px; border: solid #157a50; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 #skipped { margin: 4px 0 0; padding-left: 20px; color: var(--ink-soft); font-size: 15px; }
 
 @media (max-width: 900px) {

@@ -54,15 +54,20 @@ def main(argv=None):
         return 0
 
     report = check_board(board, currents, Limits.load())
-    print(f'พบ {len(report.issues)} เรื่อง' if report.issues else 'ไม่พบปัญหาในข้อที่ตรวจ')
+    count = len(report.issues) + bool(report.outline_open)
+    print(f'พบ {count} เรื่อง' if count else 'ไม่พบปัญหาในข้อที่ตรวจ')
     for n, issue in enumerate(report.issues, 1):
         print(f'{n}. {issue.text}')
+    if report.outline_open:
+        print(f'{count}. {report.outline_open.text}')
+    for text in report.passed:
+        print(f'ผ่าน - {text}')
     for text in report.skipped:
         print(f'ไม่ได้ตรวจ - {text}')
     out = args.output or f'{Path(args.board).resolve().stem}_check.png'
     draw(board, report, out)
     print(f'ภาพผลตรวจ: {out}')
-    return 1 if report.issues else 0
+    return 1 if count else 0
 
 
 if __name__ == '__main__':

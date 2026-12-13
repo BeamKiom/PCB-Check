@@ -121,7 +121,7 @@ def _drawing(board):
 
 
 def check(saved, rails):
-    """rails: [{'name', 'groups', 'amps'}] คืน (issues, skipped)"""
+    """rails: [{'name', 'groups', 'amps'}] คืน (Report, skipped)"""
     board = pickle.loads(saved)  # ข้อมูลที่เซิร์ฟเวอร์สร้างเองเท่านั้น ไม่ได้มาจากผู้ใช้
     for r in rails:
         board.group_names.update(dict.fromkeys(r['groups'], r['name']))
@@ -129,4 +129,4 @@ def check(saved, rails):
     skipped = list(report.skipped)
     if any(r['amps'] for r in rails):
         skipped += [f'ความกว้างเส้น {r["name"]}: ยังไม่ได้กรอกกระแส' for r in rails if not r['amps']]
-    return report.issues, skipped
+    return report, skipped

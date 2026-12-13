@@ -112,10 +112,13 @@ def check(key: str, body: CheckRequest):
     names = [r.name.strip().lower() for r in body.rails]
     if len(set(names)) < len(names) or '' in names:
         raise HTTPException(400, 'ชื่อเส้นไฟต้องไม่ว่างและไม่ซ้ำกัน')
-    issues, skipped = _run(jobs.check, _load(key), [{**r.model_dump(), 'name': r.name.strip()} for r in body.rails])
-    found = facts(issues)
+    report, skipped = _run(jobs.check, _load(key), [{**r.model_dump(), 'name': r.name.strip()} for r in body.rails])
+    found = facts(report.issues)
     lines, by_model = summary_lines(found)
-    return {'issues': [{**f, 'text': t} for f, t in zip(found, lines)], 'skipped': skipped,
+    issues = [{**f, 'text': t} for f, t in zip(found, lines)]
+    if o := report.outline_open:  # ไม่ผ่านโมเดล เพราะโมเดลเทรนมาแค่ 5 ข้อ
+        issues.append({'rule': 'outline_open', 'net': None, 'layer': None, 'boxes': o.boxes, 'text': o.text})
+    return {'issues': issues, 'passed': report.passed, 'skipped': skipped,
             'written_by': 'model' if by_model else 'rules'}
 
 

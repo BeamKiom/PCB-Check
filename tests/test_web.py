@@ -141,3 +141,13 @@ def test_model_answers_are_used_only_when_valid(model):
 def test_dead_model_falls_back(monkeypatch):
     monkeypatch.setenv('PCB_MODEL_URL', 'http://127.0.0.1:9/v1')
     assert interpret.net_roles([('+5V', [])] * 25) == (['power'] * 25, 0)
+
+
+def test_open_outline_and_passed_checks_reach_the_page(make_board):
+    d = make_board(top=[('line', 5, 5, 15, 5, 1, '+12V')], outline=[(0, 0, 20, 0), (20, 0, 20, 20), (20, 20, 0, 20), (0, 20, 0, .2)])
+    b = upload(zipped(d)).json()
+    rail = {'name': '+12V', 'groups': [b['copper'][0]['group']], 'amps': 2}
+    r = client.post(f'/api/boards/{b["id"]}/check', json={'rails': [rail]}).json()
+    (i,) = r['issues']
+    assert i['rule'] == 'outline_open' and i['layer'] is None and i['boxes']
+    assert any('+12V' in s for s in r['passed'])

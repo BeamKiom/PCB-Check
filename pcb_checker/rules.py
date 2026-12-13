@@ -4,12 +4,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import shapely
-from shapely import STRtree
+from shapely import Point, Polygon, STRtree
 from shapely.ops import nearest_points, unary_union
 
 LAYER_TH = {'top': 'ด้านบน', 'bottom': 'ด้านล่าง'}
 MIL = 0.0254
 TOL = 0.005  # mm ต่ำกว่าเกณฑ์ไม่ถึงเท่านี้ถือว่าผ่าน เป็นแค่การปัดเศษของไฟล์
+JOIN = 0.02  # mm ปลายเส้นขอบบอร์ดที่ห่างกันไม่เกินเท่านี้ถือว่าต่อกัน
 
 
 @dataclass
@@ -43,9 +44,17 @@ class Issue:
 
 
 @dataclass
+class OpenOutline:
+    boxes: list
+    text: str
+
+
+@dataclass
 class Report:
     issues: list = field(default_factory=list)
     skipped: list = field(default_factory=list)  # เรื่องที่ไม่ได้ตรวจ พร้อมเหตุผล
+    passed: list = field(default_factory=list)   # เรื่องที่ตรวจแล้วผ่าน พร้อมตัวเลข
+    outline_open: OpenOutline | None = None
 
 
 def required_width(amps, limits):
@@ -66,6 +75,8 @@ def check_board(board, currents, limits):
     _copper_gap(board, limits, report)
     _edge_gap(board, limits, report)
     _ring(board, limits, report)
+    report.outline_open = _open_outline(board)
+    _passed_rest(board, limits, report)
     return report
 
 
@@ -86,7 +97,7 @@ def _power_width(board, currents, limits, report):
         if not mine:
             report.skipped.append(f'ความกว้างเส้น {net}: ไม่พบเส้นชื่อนี้ในบอร์ด')
             continue
-        need = required_width(amps, limits)
+        need, before = required_width(amps, limits), len(report.issues)
         for layer in ('top', 'bottom'):
             here = [p for p in mine if p.layer == layer]
             thin = [p for p in here if p.kind == 'trace' and p.width < need]
@@ -108,6 +119,11 @@ def _power_width(board, currents, limits, report):
             report.issues.append(Issue(
                 'power_width', net, layer, width, need, [_box(s) for s in parts],
                 f'{net} {LAYER_TH[layer]} กว้าง {width:.2f} mm ควร ≥ {need:.2f} mm ที่ {amps:g} A'))
+        if len(report.issues) == before:
+            width = min((p.width for p in mine if p.kind == 'trace'), default=0)
+            # เส้นเล็กที่ฝังในแผ่นทองแดงผ่านได้ แต่ความกว้างของมันไม่ใช่ความกว้างจริง จึงไม่แสดง
+            shown = f'แคบสุด {width:.2f} mm' if width >= need else 'ทองแดงกว้างพอตลอดเส้น'
+            report.passed.append(f'เส้นไฟ {net}: {shown} ต้องการ {need:.2f} mm ที่ {amps:g} A')
 
 
 def _hole_limit(hole, limits):
@@ -205,3 +221,36 @@ def _ring(board, limits, report):
         report.issues.append(Issue(
             'ring', net, layer, ring, need, list(boxes),
             f'วงทองแดงรอบรู {diameter:.2f} mm เหลือ {ring:.2f} mm ควร ≥ {need:.2f} mm ({len(boxes)} จุด)'))
+
+
+def _open_outline(board):
+    """ขอบปิดเมื่อมีวงล้อมทองแดงส่วนใหญ่ไว้ เส้นเกินหรือช่องเจาะข้างในจึงไม่ทำให้เตือนผิด"""
+    if board.outline is None:
+        return None
+    lines = list(board.outline.geoms)
+    rings = shapely.get_parts(unary_union([s.buffer(JOIN / 2) for s in lines]))
+    inside = unary_union([Polygon(hole) for ring in rings for hole in ring.interiors])
+    if sum(inside.covers(p.shape.representative_point()) for p in board.pieces) * 2 >= len(board.pieces):
+        return None
+    ends = [(Point(c), n) for n, s in enumerate(lines) if not s.is_closed for c in (s.coords[0], s.coords[-1])]
+    loose = [e for e, n in ends if all(e.distance(s) > JOIN for m, s in enumerate(lines) if m != n)]
+    if len(loose) < 2:
+        return None
+    gap = max(min(a.distance(b) for b in loose if b is not a) for a in loose)
+    spots = shapely.get_parts(unary_union([e.buffer(0.5) for e in loose]))
+    return OpenOutline([_box(s, 0) for s in spots],
+                       f'เส้นขอบบอร์ดไม่ปิด ปลายห่างกัน {gap:.2f} mm โรงงานอาจอ่านรูปบอร์ดผิด ให้วาดขอบให้บรรจบกัน')
+
+
+def _passed_rest(board, limits, report):
+    failed = {i.rule for i in report.issues}
+    if board.holes and 'hole_gap' not in failed:
+        report.passed.append(f'ทองแดงห่างรูเจาะพอ ทั้ง {len(board.holes)} รู')
+    if 'copper_gap' not in failed:
+        report.passed.append(f'ทองแดงคนละเส้นห่างกันอย่างน้อย {limits.copper_gap_mm:.2f} mm')
+    if board.outline is not None and not report.outline_open:
+        if 'edge_gap' not in failed:
+            report.passed.append(f'ทองแดงห่างขอบบอร์ดอย่างน้อย {limits.edge_gap_mm:.2f} mm')
+        report.passed.append('เส้นขอบบอร์ดปิดครบ')
+    if any(h.plated for h in board.holes) and 'ring' not in failed:
+        report.passed.append('วงทองแดงรอบรูหนาพอทุกรู')

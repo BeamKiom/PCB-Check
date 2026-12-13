@@ -293,9 +293,12 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   $('result').hidden = false;
   $('result-title').textContent = issues.length ? `พบ ${issues.length} เรื่อง` : 'ไม่พบปัญหาในข้อที่ตรวจ';
   $('issues').replaceChildren(...issues.map((i, n) => {
-    const b = el('button', {onclick: () => showIssue(i, b)}, el('b', {textContent: n + 1}), el('span', {textContent: i.text}), gauge(i));
+    const b = el('button', {onclick: () => showIssue(i, b)}, el('b', {textContent: n + 1}), el('span', {textContent: i.text}));
+    if (i.required) b.append(gauge(i));
     return el('li', {}, b);
   }));
+  $('passed-box').hidden = !result.passed.length;
+  $('passed').replaceChildren(...result.passed.map(t => el('li', {textContent: t})));
   $('skipped-box').hidden = !result.skipped.length;
   $('skipped').replaceChildren(...result.skipped.map(t => el('li', {textContent: t})));
   pick(undefined);
@@ -313,7 +316,7 @@ function gauge(i) {
 function drawBoxes(active) {
   board.boxes.replaceChildren();
   for (const [n, i] of issues.entries()) {
-    if (i.layer !== layer) continue;
+    if (i.layer && i.layer !== layer) continue;  // ขอบบอร์ดไม่มีด้าน
     for (const [x1, y1, x2, y2] of i.boxes) {
       svgEl('rect', {class: i === active ? 'box on' : 'box', x: x1, y: y1, width: x2 - x1, height: y2 - y1}, board.boxes);
     }
@@ -324,7 +327,7 @@ function drawBoxes(active) {
 }
 function showIssue(i, button) {
   for (const b of $('issues').querySelectorAll('button')) b.classList.toggle('on', b === button);
-  setLayer(i.layer);
+  if (i.layer) setLayer(i.layer);
   drawBoxes(i);
   const b = i.boxes;
   zoomTo([Math.min(...b.map(v => v[0])), Math.min(...b.map(v => v[1])), Math.max(...b.map(v => v[2])), Math.max(...b.map(v => v[3]))], 3);
