@@ -1,0 +1,207 @@
+"""ตัวคำนวณ 5 ข้อ ตัวเลขทุกตัวในรายงานมาจากไฟล์นี้"""
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import shapely
+from shapely import STRtree
+from shapely.ops import nearest_points, unary_union
+
+LAYER_TH = {'top': 'ด้านบน', 'bottom': 'ด้านล่าง'}
+MIL = 0.0254
+TOL = 0.005  # mm ต่ำกว่าเกณฑ์ไม่ถึงเท่านี้ถือว่าผ่าน เป็นแค่การปัดเศษของไฟล์
+
+
+@dataclass
+class Limits:
+    copper_gap_mm: float
+    via_hole_gap_mm: float
+    pth_hole_gap_mm: float
+    npth_hole_gap_mm: float
+    edge_gap_mm: float
+    pth_ring_mm: float
+    via_ring_mm: float
+    via_max_drill_mm: float
+    copper_oz: float
+    temp_rise_c: float
+    min_narrow_length_mm: float  # คอเส้นที่สั้นกว่านี้ไม่เตือน เพราะระบายความร้อนเข้า pad ได้
+
+    @classmethod
+    def load(cls, path=Path(__file__).with_name('limits.json')):
+        return cls(**json.loads(Path(path).read_text(encoding='utf-8')))
+
+
+@dataclass
+class Issue:
+    rule: str
+    net: str | None
+    layer: str
+    measured: float
+    required: float
+    boxes: list     # [(x1, y1, x2, y2)] จุดที่ต้องตีกรอบ
+    text: str
+
+
+@dataclass
+class Report:
+    issues: list = field(default_factory=list)
+    skipped: list = field(default_factory=list)  # เรื่องที่ไม่ได้ตรวจ พร้อมเหตุผล
+
+
+def required_width(amps, limits):
+    """IPC-2221 ผิวนอก: I = 0.048 * dT^0.44 * A^0.725 (A เป็น mil^2)"""
+    area = (amps / (0.048 * limits.temp_rise_c ** 0.44)) ** (1 / 0.725)
+    return area / (1.378 * limits.copper_oz) * MIL
+
+
+def check_board(board, currents, limits):
+    """currents: {ชื่อเส้น: กระแสเป็นแอมป์}"""
+    report = Report()
+    if board.copper_layers > 2:
+        report.skipped.append('ทองแดงชั้นใน: รองรับแค่บอร์ด 1-2 ชั้น')
+    if not board.has_drill:
+        report.skipped.append('ระยะถึงรูและวงทองแดงรอบรู: ไม่พบไฟล์เจาะรู')
+    _power_width(board, currents, limits, report)
+    _hole_gap(board, limits, report)
+    _copper_gap(board, limits, report)
+    _edge_gap(board, limits, report)
+    _ring(board, limits, report)
+    return report
+
+
+def _box(shape, pad=0.5):
+    x1, y1, x2, y2 = shape.bounds
+    return x1 - pad, y1 - pad, x2 + pad, y2 + pad
+
+
+def _name(net):
+    return net or 'ไม่ทราบชื่อ'
+
+
+def _power_width(board, currents, limits, report):
+    if not currents:
+        report.skipped.append('ความกว้างเส้นไฟเลี้ยง: ยังไม่ได้ระบุกระแส')
+    for net, amps in currents.items():
+        mine = [p for p in board.pieces if (board.net_of(p) or '').lower() == net.lower()]
+        if not mine:
+            report.skipped.append(f'ความกว้างเส้น {net}: ไม่พบเส้นชื่อนี้ในบอร์ด')
+            continue
+        need = required_width(amps, limits)
+        for layer in ('top', 'bottom'):
+            here = [p for p in mine if p.layer == layer]
+            thin = [p for p in here if p.kind == 'trace' and p.width < need]
+            if not thin:
+                continue
+            # เหลือเฉพาะทองแดงที่กว้างพอ (หด-ขยาย) เส้นเล็กที่ฝังในแผ่นกว้างจึงไม่นับว่าแคบ
+            r = need * 0.49
+            wide = unary_union([p.shape for p in here]).buffer(-r).buffer(r * 1.02)
+            pads = unary_union([p.shape for p in here if p.kind == 'pad'])
+            narrow = unary_union([p.center for p in thin]).difference(wide).difference(pads)
+            if narrow.is_empty:
+                continue
+            parts = [narrow.intersection(blob) for blob in shapely.get_parts(narrow.buffer(0.01))]
+            parts = [s for s in parts if s.length >= limits.min_narrow_length_mm]
+            if not parts:
+                continue
+            bad = unary_union(parts)
+            width = min(p.width for p in thin if p.center.intersection(bad).length > 0.01)
+            report.issues.append(Issue(
+                'power_width', net, layer, width, need, [_box(s) for s in parts],
+                f'{net} {LAYER_TH[layer]} กว้าง {width:.2f} mm ควร ≥ {need:.2f} mm ที่ {amps:g} A'))
+
+
+def _hole_limit(hole, limits):
+    if not hole.plated:
+        return limits.npth_hole_gap_mm
+    return limits.via_hole_gap_mm if hole.diameter <= limits.via_max_drill_mm else limits.pth_hole_gap_mm
+
+
+def _hole_gap(board, limits, report):
+    tree = STRtree([p.shape for p in board.pieces])
+    for hole in board.holes:
+        need = _hole_limit(hole, limits)
+        worst = {}
+        for i in tree.query(hole.shape, 'dwithin', need - TOL):
+            p = board.pieces[i]
+            own_pad = p.kind != 'trace' if not hole.plated else True
+            if p.group in hole.groups and own_pad:
+                continue
+            gap = p.shape.distance(hole.shape)
+            key = p.group, p.layer
+            if key not in worst or gap < worst[key][0]:
+                worst[key] = gap, p
+        for gap, p in worst.values():
+            net = board.net_of(p)
+            report.issues.append(Issue(
+                'hole_gap', net, p.layer, gap, need, [_box(hole.shape)],
+                f'เส้น {_name(net)} {LAYER_TH[p.layer]} ห่างรู {hole.diameter:.2f} mm แค่ {gap:.2f} mm ควร ≥ {need:.2f} mm'))
+
+
+def _copper_gap(board, limits, report):
+    need = limits.copper_gap_mm
+    for layer in ('top', 'bottom'):
+        here = [p for p in board.pieces if p.layer == layer]
+        if not here:
+            continue
+        shapes = [p.shape for p in here]
+        worst = {}
+        for a, b in STRtree(shapes).query(shapes, 'dwithin', need - TOL).T:
+            p, q = here[a], here[b]
+            net_p, net_q = board.net_of(p), board.net_of(q)
+            if p.group >= q.group or (net_p and net_p == net_q):
+                continue
+            gap = p.shape.distance(q.shape)
+            key = p.group, q.group
+            if key not in worst or gap < worst[key][0]:
+                worst[key] = gap, p, q
+        for gap, p, q in worst.values():
+            spot = unary_union(nearest_points(p.shape, q.shape))
+            a, b = board.net_of(p), board.net_of(q)
+            report.issues.append(Issue(
+                'copper_gap', a or b, layer, gap, need, [_box(spot)],
+                f'{_name(a)} กับ {_name(b)} {LAYER_TH[layer]} ห่างกัน {gap:.2f} mm ควร ≥ {need:.2f} mm'))
+
+
+def _edge_gap(board, limits, report):
+    if board.outline is None:
+        report.skipped.append('ระยะถึงขอบบอร์ด: ไม่พบไฟล์ขอบบอร์ด')
+        return
+    need = limits.edge_gap_mm
+    worst = {}
+    for p in board.pieces:
+        gap = p.shape.distance(board.outline)
+        key = p.group, p.layer
+        if gap < need - TOL and (key not in worst or gap < worst[key][0]):
+            worst[key] = gap, p
+    for gap, p in worst.values():
+        net = board.net_of(p)
+        report.issues.append(Issue(
+            'edge_gap', net, p.layer, gap, need, [_box(nearest_points(p.shape, board.outline)[0])],
+            f'ทองแดง {_name(net)} {LAYER_TH[p.layer]} ห่างขอบบอร์ด {gap:.2f} mm ควร ≥ {need:.2f} mm'))
+
+
+def _ring(board, limits, report):
+    found = {}  # รูแบบเดียวกันที่ผิดเหมือนกันรวมเป็นข้อเดียว
+    tree = STRtree([p.shape for p in board.pieces])
+    for hole in board.holes:
+        if not hole.plated:
+            continue
+        need = limits.via_ring_mm if hole.diameter <= limits.via_max_drill_mm else limits.pth_ring_mm
+        touching = [board.pieces[i] for i in tree.query(hole.shape, 'intersects')]
+        for layer in ('top', 'bottom'):
+            here = [p for p in touching if p.layer == layer]
+            if not here:
+                continue
+            # เติมรูเจาะก่อน เผื่อโปรแกรมวาด pad เป็นวงแหวน
+            copper = unary_union([p.shape for p in here])
+            ring = hole.shape.distance(copper.union(hole.shape.buffer(-0.01)).boundary)
+            if not copper.union(hole.shape.buffer(-0.01)).buffer(0.02).covers(hole.shape):
+                ring = 0.0
+            if ring < need - TOL:
+                boxes = found.setdefault((round(hole.diameter, 2), round(ring, 2), need), {})
+                boxes[_box(hole.shape)] = layer, board.net_of(here[0])
+    for (diameter, ring, need), boxes in found.items():
+        layer, net = next(iter(boxes.values()))
+        report.issues.append(Issue(
+            'ring', net, layer, ring, need, list(boxes),
+            f'วงทองแดงรอบรู {diameter:.2f} mm เหลือ {ring:.2f} mm ควร ≥ {need:.2f} mm ({len(boxes)} จุด)'))
