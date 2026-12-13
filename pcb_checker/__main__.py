@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+from .easyeda import DesignReadError, apply_design, read_design
 from .reader import BoardReadError, read_board
 from .report import draw
 from .rules import Limits, check_board
@@ -26,6 +27,8 @@ def _net(text):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='pcb_checker', description='ตรวจ PCB จากไฟล์ Gerber')
     ap.add_argument('board', help='ไฟล์ .zip หรือโฟลเดอร์ของ Gerber')
+    ap.add_argument('--design', metavar='ไฟล์.json', help='ไฟล์ต้นฉบับ PCB ของ EasyEDA เพื่ออ่านชื่อเส้นและอุปกรณ์')
+    ap.add_argument('--nets', action='store_true', help='แสดงชื่อเส้นทั้งหมดแล้วจบ')
     ap.add_argument('--current', action='append', default=[], metavar='ชื่อเส้น=แอมป์')
     ap.add_argument('--net', action='append', default=[], metavar='ชื่อเส้น@x,y,top',
                     help='ตั้งชื่อเส้นเอง สำหรับ Gerber ที่ไม่มีชื่อเส้น')
@@ -35,12 +38,20 @@ def main(argv=None):
         currents = dict(_current(t) for t in args.current)
         nets = [_net(t) for t in args.net]
         board = read_board(args.board)
+        if args.design:
+            apply_design(board, read_design(args.design))
         for name, x, y, layer in nets:
             if not board.name_net_at(x, y, layer, name):
                 raise BoardReadError(f'ไม่มีทองแดงที่ตำแหน่ง {x:g},{y:g} ({layer})')
-    except BoardReadError as e:
+    except (BoardReadError, DesignReadError) as e:
         print(e)
         return 2
+
+    if args.nets:
+        for name in board.net_names:
+            pins = ', '.join(f'{p.ref}.{p.number} ({p.value})' for p in board.net_pins.get(name, []))
+            print(f'{name}: {pins}')
+        return 0
 
     report = check_board(board, currents, Limits.load())
     print(f'พบ {len(report.issues)} เรื่อง' if report.issues else 'ไม่พบปัญหาในข้อที่ตรวจ')

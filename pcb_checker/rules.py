@@ -104,7 +104,7 @@ def _power_width(board, currents, limits, report):
             if not parts:
                 continue
             bad = unary_union(parts)
-            width = min(p.width for p in thin if p.center.intersection(bad).length > 0.01)
+            width = min(p.width for p in thin if p.center.buffer(0.01).intersection(bad).length > 0.05)  # buffer เผื่อเส้นเฉียงที่ปัดเศษไม่ตรงกัน
             report.issues.append(Issue(
                 'power_width', net, layer, width, need, [_box(s) for s in parts],
                 f'{net} {LAYER_TH[layer]} กว้าง {width:.2f} mm ควร ≥ {need:.2f} mm ที่ {amps:g} A'))

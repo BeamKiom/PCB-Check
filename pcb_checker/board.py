@@ -35,6 +35,7 @@ class Board:
         self.outline = outline  # เส้นขอบบอร์ด หรือ None ถ้าไม่มีไฟล์
         self.copper_layers = copper_layers
         self.has_drill = has_drill
+        self.net_pins = {}  # {ชื่อเส้น: [Pin]} มีเมื่อใส่ไฟล์ต้นฉบับ
         self._connect()
 
     def _connect(self):

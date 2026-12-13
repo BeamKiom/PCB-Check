@@ -23,6 +23,13 @@ Gerber ที่ไม่มีชื่อเส้น ให้ตั้งช
 .venv\Scripts\python -m pcb_checker samples\easyeda --net +12V@24,9.4,top --current +12V=2
 ```
 
+บอร์ด EasyEDA Standard: ใส่ไฟล์ต้นฉบับ PCB (.json) เพิ่ม จะได้ชื่อเส้นและอุปกรณ์ ไม่ต้องใช้ `--net`
+
+```
+.venv\Scripts\python -m pcb_checker บอร์ด.zip --design บอร์ด.json --nets
+.venv\Scripts\python -m pcb_checker บอร์ด.zip --design บอร์ด.json --current +12V=2
+```
+
 ทดสอบ: `.venv\Scripts\python -m pytest`
 
 ## ข้อจำกัด

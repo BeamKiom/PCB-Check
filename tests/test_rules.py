@@ -107,3 +107,7 @@ def test_same_ring_problem_is_one_issue_with_many_boxes(make_board):
     pads = [('pad', x, 10, 1.2, None) for x in (4, 8, 12)]
     (i,) = run(make_board(top=pads, bottom=pads, pth=[(x, 10, 1) for x in (4, 8, 12)])).issues
     assert len(i.boxes) == 3 and '3 จุด' in i.text
+
+
+def test_thin_diagonal_trace(make_board):
+    assert rules(run(make_board(top=[('line', 5.123, 5.456, 14.789, 11.357, 0.254, '+12V')]), P12V=2)) == ['power_width']
