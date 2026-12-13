@@ -1,0 +1,131 @@
+"""งานหนักของเว็บ แต่ละงานรันใน process แยก ถ้าไฟล์ทำให้ค้างหรือกิน RAM จะล้มแค่งานนั้น"""
+import io
+import multiprocessing
+import pickle
+import tempfile
+import zipfile
+from multiprocessing.connection import wait
+from pathlib import Path
+
+import shapely
+
+from pcb_checker.easyeda import DesignReadError, apply_design, read_design
+from pcb_checker.reader import BoardReadError, read_board
+from pcb_checker.rules import Limits, check_board
+
+MAX_FILES, MAX_UNPACKED = 100, 100 * 2**20
+MAX_MEMORY = 4 * 2**30
+DETAIL = 0.01  # mm ความละเอียดของภาพ
+
+
+class JobError(Exception):
+    """ข้อความแสดงให้ผู้ใช้เห็นได้เลย"""
+
+
+def run(job, *args, timeout=120):
+    ctx = multiprocessing.get_context('spawn')
+    ours, theirs = ctx.Pipe(duplex=False)
+    p = ctx.Process(target=_child, args=(theirs, job, args), daemon=True)
+    p.start()
+    theirs.close()
+    try:
+        if not wait([ours, p.sentinel], timeout):
+            raise JobError('บอร์ดนี้ใช้เวลานานเกินไป')
+        if not ours.poll():  # process จบไปโดยไม่ได้ส่งผลกลับมา
+            raise EOFError
+        ok, value = ours.recv()
+    except (EOFError, OSError):
+        raise JobError('อ่านไฟล์นี้ไม่ได้ อาจใหญ่หรือซับซ้อนเกินไป') from None
+    finally:
+        p.kill()
+        p.join()
+        ours.close()
+    if not ok:
+        raise JobError(value)
+    return value
+
+
+def _child(pipe, job, args):
+    try:
+        import resource  # มีเฉพาะ Linux
+        resource.setrlimit(resource.RLIMIT_AS, (MAX_MEMORY, MAX_MEMORY))
+    except ImportError:
+        pass
+    try:
+        pipe.send((True, job(*args)))
+    except (BoardReadError, DesignReadError, JobError) as e:
+        pipe.send((False, str(e)))
+
+
+def _check_zip(data):
+    try:
+        files = zipfile.ZipFile(io.BytesIO(data)).infolist()
+    except zipfile.BadZipFile:
+        raise JobError('ไฟล์นี้ไม่ใช่ .zip ของ Gerber') from None
+    if len(files) > MAX_FILES or sum(f.file_size for f in files) > MAX_UNPACKED:
+        raise JobError('ไฟล์ใน .zip เยอะหรือใหญ่เกินไป')
+
+
+def open_board(gerber, design=None):
+    """คืน (board แบบ pickle, ข้อมูลสำหรับวาดภาพ, [(ชื่อเส้น, ขา)])"""
+    _check_zip(gerber)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'gerber.zip'
+        path.write_bytes(gerber)
+        board = read_board(path)
+        if design:
+            path = Path(tmp) / 'design.json'
+            path.write_bytes(design)
+            apply_design(board, read_design(path))
+    return pickle.dumps(board), _drawing(board), _nets(board)
+
+
+def _nets(board):
+    pins = {name: [(p.ref, p.number, p.value) for p in ps] for name, ps in board.net_pins.items()}
+    if not pins:  # Gerber X2 บอกขาแต่ไม่บอกเบอร์อุปกรณ์
+        for piece in board.pieces:
+            for pin in piece.pins:
+                ref, _, number = pin.rpartition('.')
+                pins.setdefault(board.net_of(piece), {})[ref, number, ''] = None
+        pins = {name: list(ps) for name, ps in pins.items()}
+    return [(name, pins.get(name, [])) for name in board.net_names]
+
+
+def _path(shape):
+    out = []
+    for poly in shapely.get_parts(shape):
+        if poly.geom_type != 'Polygon' or poly.is_empty:
+            continue
+        # ทิศของขอบนอกกับรูต้องตรงข้ามกัน ภาพจึงเจาะรูถูกเมื่อวาดแบบ nonzero
+        poly = shapely.geometry.polygon.orient(poly)
+        out += [_line(ring.coords) + 'Z' for ring in (poly.exterior, *poly.interiors)]
+    return ''.join(out)
+
+
+def _line(coords):
+    return 'M' + 'L'.join(f'{x:.3f},{y:.3f}' for x, y in coords)
+
+
+def _drawing(board):
+    copper = {}
+    for p in board.pieces:
+        copper.setdefault((p.layer, p.group), []).append(_path(p.shape.simplify(DETAIL)))
+    shapes = [p.shape for p in board.pieces] + ([board.outline] if board.outline is not None else [])
+    return {
+        'bounds': [round(float(v), 3) for v in shapely.total_bounds(shapes)],
+        'copper': [{'layer': layer, 'group': int(g), 'path': ''.join(d)} for (layer, g), d in copper.items()],
+        'holes': ''.join(_path(h.shape.simplify(DETAIL)) for h in board.holes),
+        'outline': ''.join(_line(s.coords) for s in shapely.get_parts(board.outline)) if board.outline is not None else '',
+        'names': {int(g): n for g, n in board.group_names.items()}}
+
+
+def check(saved, rails):
+    """rails: [{'name', 'groups', 'amps'}] คืน (issues, skipped)"""
+    board = pickle.loads(saved)  # ข้อมูลที่เซิร์ฟเวอร์สร้างเองเท่านั้น ไม่ได้มาจากผู้ใช้
+    for r in rails:
+        board.group_names.update(dict.fromkeys(r['groups'], r['name']))
+    report = check_board(board, {r['name']: r['amps'] for r in rails if r['amps']}, Limits.load())
+    skipped = list(report.skipped)
+    if any(r['amps'] for r in rails):
+        skipped += [f'ความกว้างเส้น {r["name"]}: ยังไม่ได้กรอกกระแส' for r in rails if not r['amps']]
+    return report.issues, skipped

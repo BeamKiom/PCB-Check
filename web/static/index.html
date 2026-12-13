@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตรวจ PCB</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>ตรวจ PCB</h1>
+  <span id="file-name"></span>
+  <button id="again" class="plain" hidden>เปลี่ยนบอร์ด</button>
+</header>
+
+<main id="start">
+  <form id="upload">
+    <h2>ใส่ไฟล์ Gerber ของบอร์ด</h2>
+    <p>รองรับบอร์ด 1–2 ชั้นจาก KiCad และ EasyEDA</p>
+    <label class="drop" id="drop">
+      <input type="file" id="gerber" accept=".zip" required>
+      <strong id="gerber-name">ลากไฟล์ .zip มาวาง หรือคลิกเพื่อเลือก</strong>
+    </label>
+    <label class="extra">
+      <span>ไฟล์ PCB ของ EasyEDA (.json) ถ้ามี</span>
+      <input type="file" id="design" accept=".json">
+      <small>Gerber จาก EasyEDA ไม่มีชื่อเส้น ใส่ไฟล์นี้แล้วโปรแกรมจะหาเส้นไฟให้</small>
+    </label>
+    <button id="open" disabled>เปิดบอร์ด</button>
+    <p class="error" id="upload-error" role="alert"></p>
+    <small>ไฟล์ของคุณใช้ตรวจเท่านั้น ไม่ถูกบันทึกลงดิสก์ถาวร และหายไปเองภายใน 1 ชั่วโมงหลังเลิกใช้</small>
+  </form>
+</main>
+
+<main id="work" hidden>
+  <section id="view" aria-label="ภาพบอร์ด">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="tools">
+      <button data-layer="top" aria-pressed="true">ด้านบน</button>
+      <button data-layer="bottom" aria-pressed="false">ด้านล่าง</button>
+      <button id="fit">เห็นทั้งบอร์ด</button>
+    </div>
+    <div id="picked" hidden>
+      <span id="picked-name"></span>
+      <button id="picked-add">ตั้งเป็นเส้นไฟ</button>
+    </div>
+  </section>
+  <aside>
+    <section>
+      <h2>เส้นไฟ</h2>
+      <p id="rails-note"></p>
+      <div id="rails"></div>
+      <button id="check">ตรวจ</button>
+      <p class="error" id="check-error" role="alert"></p>
+    </section>
+    <section id="result" hidden>
+      <h2 id="result-title"></h2>
+      <ol id="issues"></ol>
+      <div id="skipped-box"><h3>ยังไม่ได้ตรวจ</h3><ul id="skipped"></ul></div>
+      <small>เป็นการตรวจเบื้องต้น ควรตรวจ DRC ในโปรแกรมออกแบบและดูกติกาของโรงงานก่อนสั่งผลิต</small>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

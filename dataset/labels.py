@@ -4,10 +4,8 @@
 """
 import re
 
-GROUND = re.compile(r'(?<![A-Z])([ADPS]?GND[ADPS]?|GROUND|VSS[A-Z]?|EPAD)(?![A-Z])', re.I)
-SUPPLY = re.compile(
-    r'(?<![A-Z0-9])(V(CC|DD|IN|OUT|BUS|BAT|SYS|REF|MOT|PP|EE|IO|M|S)[A-Z]{0,3}\d*|[+-]?\d+V\d*|[+-]?\d*V\d+'
-    r'|[+-]?\d+\.\d+V|V?BATT?[+-]?|LIPO|PWR|POWER|VPWR|AVCC|AVDD|DVDD|IOVDD)(?![A-Z])', re.I)
+from pcb_checker.keywords import GROUND, SUPPLY, keyword_rule  # noqa: F401
+
 # ชื่อที่เป็นไฟเลี้ยงล้วน ไม่มีคำอื่นต่อท้าย เช่น +3V3, /Power/VBUS
 PURE_SUPPLY = re.compile(
     r'^(.*/)?([+]\d+(\.\d+)?V\d*|[+]\d*V\d+|\d+V\d*|[+]?V(CC|DD|BUS|BAT|SYS|IN)A?|[+]BATT)$', re.I)
@@ -54,10 +52,3 @@ def label(name, pins):
     if any(HEAVY.match(r) or re.match(r'L\d', r) for *_, r in types):
         return None
     return 'signal'
-
-
-def keyword_rule(name):
-    """กฎจับคำที่ใช้เป็นคู่เทียบ เห็นแค่ชื่อเส้น"""
-    if GROUND.search(name or ''):
-        return 'ground'
-    return 'power' if SUPPLY.search(name or '') else 'signal'

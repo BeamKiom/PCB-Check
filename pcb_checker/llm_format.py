@@ -18,6 +18,17 @@ SUMMARY_SYSTEM = (
 # เรียงจากเรื่องที่อันตรายที่สุด
 RULES = {'power_width': 'เส้นไฟแคบ', 'copper_gap': 'ทองแดงชิดกัน', 'hole_gap': 'ทองแดงใกล้รู',
          'ring': 'วงทองแดงรอบรูบาง', 'edge_gap': 'ทองแดงใกล้ขอบบอร์ด'}
+TEMPLATES = {
+    'power_width': ['เส้นไฟ {net} {layer}กว้าง {m} mm ควรกว้างอย่างน้อย {r} mm{n}',
+                    '{net} {layer}แคบไป ({m} mm) ขยายเส้นเป็น {r} mm ขึ้นไป{n}'],
+    'copper_gap': ['{net} {layer}อยู่ชิดทองแดงเส้นอื่นแค่ {m} mm ควรห่างอย่างน้อย {r} mm{n}',
+                   'เว้นระยะ {net} {layer}จากเส้นข้างเคียงเป็น {r} mm ขึ้นไป ตอนนี้ {m} mm{n}'],
+    'hole_gap': ['{net} {layer}ใกล้รูเจาะเกินไป ห่าง {m} mm ควรห่างอย่างน้อย {r} mm{n}',
+                 'ขยับ {net} {layer}ออกจากรูเจาะเป็น {r} mm ขึ้นไป ตอนนี้ {m} mm{n}'],
+    'ring': ['วงทองแดงรอบรูของ {net} {layer}เหลือ {m} mm ควรมีอย่างน้อย {r} mm{n}',
+             'ขยาย pad ของ {net} {layer}ให้วงรอบรูหนา {r} mm ขึ้นไป ตอนนี้ {m} mm{n}'],
+    'edge_gap': ['{net} {layer}ใกล้ขอบบอร์ด {m} mm ควรห่างอย่างน้อย {r} mm{n}',
+                 'ขยับ {net} {layer}ให้ห่างขอบบอร์ด {r} mm ขึ้นไป ตอนนี้ {m} mm{n}']}
 LAYERS = {'top': 'ด้านบน', 'bottom': 'ด้านล่าง'}
 
 
@@ -61,7 +72,8 @@ def facts(issues):
     for (rule, net, layer), same in found.items():
         worst = min(same, key=lambda i: i.measured / i.required)
         out.append({'rule': rule, 'net': net, 'layer': layer, 'measured': round(worst.measured, 2),
-                    'required': round(worst.required, 2), 'count': sum(len(i.boxes) for i in same)})
+                    'required': round(worst.required, 2), 'count': sum(len(i.boxes) for i in same),
+                    'boxes': [b for i in same for b in i.boxes]})
     rank = list(RULES)
     return sorted(out, key=lambda f: (rank.index(f['rule']), f['measured'] / f['required']))
 
@@ -72,6 +84,13 @@ def summary_messages(found):
         f'วัดได้ {f["measured"]:.2f} mm | ต้อง {f["required"]:.2f} mm | {f["count"]} จุด'
         for n, f in enumerate(found, 1)) or 'ไม่พบปัญหา'
     return [{'role': 'system', 'content': SUMMARY_SYSTEM}, {'role': 'user', 'content': body}]
+
+
+def write_summary(found, style=0):
+    """ข้อความสำเร็จรูป ใช้สร้างชุดข้อมูล และใช้แทนเมื่อโมเดลตอบไม่ผ่านการตรวจ"""
+    return '\n'.join(f'{n}. ' + TEMPLATES[f['rule']][style].format(
+        net=f['net'] or 'เส้นไม่ทราบชื่อ', layer=LAYERS[f['layer']], m=f'{f["measured"]:.2f}', r=f'{f["required"]:.2f}',
+        n=f' ({f["count"]} จุด)' if f['count'] > 1 else '') for n, f in enumerate(found, 1)) or 'ไม่พบปัญหาในข้อที่ตรวจ'
 
 
 def summary_is_safe(text, found):
