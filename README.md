@@ -51,3 +51,5 @@ python -m train.evaluate --model Qwen/Qwen3-1.7B --name before    วัดโ�
 ```
 
 ที่มาของบอร์ดจริงอยู่ใน `data/SOURCES.md` ผลวัดอยู่ใน `results/`
+
+วิธีเทรนบนเครื่อง Ubuntu อยู่ใน [train/README.md](train/README.md)

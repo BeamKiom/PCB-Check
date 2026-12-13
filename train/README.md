@@ -1,0 +1,55 @@
+# เทรนบนเครื่อง Ubuntu + RTX 3080
+
+แทน `USER@HOST` ด้วยชื่อผู้ใช้และที่อยู่ของเครื่องอาจารย์
+
+## 1. ส่งโค้ดจากโน้ตบุ๊ก (PowerShell ในโฟลเดอร์ Project)
+
+```powershell
+git bundle create pcb.bundle main
+scp pcb.bundle USER@HOST:~/
+```
+
+## 2. ติดตั้งครั้งแรก (บน Ubuntu)
+
+```bash
+nvidia-smi                                  # ต้องเห็น RTX 3080
+git clone -b main ~/pcb.bundle ~/pcb && cd ~/pcb
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-train.txt
+python -m train.train --check               # ต้องลงท้ายว่า "พร้อมเทรน"
+```
+
+## 3. รันทั้งหมด
+
+```bash
+tmux new -s train                           # ปิดโน้ตบุ๊กได้ งานไม่หยุด
+cd ~/pcb && source .venv/bin/activate
+bash train/run_all.sh qwen
+```
+
+script จะวัดโมเดลก่อนเทรน ลองเทรน 5 ก้าว เทรนจริง วัดซ้ำ แล้วพิมพ์ตารางเทียบ
+ออกจาก tmux โดยไม่หยุดงาน: กด `Ctrl+b` แล้ว `d` กลับเข้าไปดู: `tmux attach -t train`
+ครั้งแรกจะโหลดโมเดลจาก Hugging Face เครื่องต้องต่อเน็ต
+
+## 4. เอาผลกลับมา (PowerShell)
+
+```powershell
+scp -r USER@HOST:~/pcb/results .
+scp -r USER@HOST:~/pcb/out/qwen/best out/qwen
+```
+
+## ถ้ามีปัญหา
+
+| อาการ | แก้ |
+|---|---|
+| `CUDA out of memory` | `bash train/run_all.sh qwen Qwen/Qwen3-1.7B --4bit` ยังไม่พอให้เติม `--batch 2` |
+| หลุดหรือไฟดับกลางทาง | สั่งบรรทัดเดิมซ้ำ จะทำต่อจาก checkpoint ล่าสุด |
+| `--check` ไม่พบการ์ดจอ แต่ `nvidia-smi` เห็น | driver เก่ากว่าที่ torch ต้องการ ให้อัปเดต driver |
+| แก้ชุดข้อมูลแล้วจะเทรนใหม่ | ใช้ชื่อใหม่ เช่น `bash train/run_all.sh qwen-v2` |
+
+ลองโมเดลตัวที่สอง: `bash train/run_all.sh smollm HuggingFaceTB/SmolLM3-3B --4bit`
+
+## ค่าที่ใช้
+
+LoRA rank 16, learning rate 2e-4, 3 epoch, ครั้งละ 16 ตัวอย่าง (4 x 4) หยุดเองเมื่อ val loss ไม่ดีขึ้น 3 ครั้งติด
+และเลือกรุ่นที่ val loss ต่ำสุด ห้ามใช้ผล test มาเลือกค่าเหล่านี้
