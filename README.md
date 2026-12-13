@@ -41,3 +41,13 @@ Gerber ที่ไม่มีชื่อเส้น ให้ตั้งช
 
 มาจากชุดทดสอบของ [gerbonara](https://gitlab.com/gerbolyze/gerbonara) ที่มาเดิมอยู่ใน README/SOURCE ของแต่ละโฟลเดอร์
 (`kicad_old` สัญญาอนุญาต CC BY-SA)
+
+## ชุดข้อมูลและการวัดผล
+
+```text
+python -m dataset.build               สร้าง data/train, val, test ใหม่ (test ถูกล็อกไว้)
+python -m train.evaluate --keyword    วัดผลกฎจับคำบน test
+python -m train.evaluate --model Qwen/Qwen3-1.7B --name before    วัดโมเดลก่อนเทรน (ต้องมี GPU)
+```
+
+ที่มาของบอร์ดจริงอยู่ใน `data/SOURCES.md` ผลวัดอยู่ใน `results/`

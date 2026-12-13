@@ -1,0 +1,4 @@
+# เครื่อง Ubuntu + 3080 (ลง torch ที่ตรงกับ CUDA ของเครื่องก่อน)
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0

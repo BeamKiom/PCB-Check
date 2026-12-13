@@ -1,0 +1,92 @@
+"""รูปแบบข้อความที่คุยกับโมเดล ใช้ไฟล์เดียวกันทั้งตอนสร้างชุดข้อมูล ตอนวัดผล และตอนใช้จริง"""
+import json
+import re
+
+ROLES = ('power', 'ground', 'signal')
+BATCH = 10      # เส้นต่อหนึ่งคำถาม
+MAX_PINS = 8    # ขาต่อเส้นที่แสดง
+PASSIVE = re.compile(r'^(R|C|L|D|FB|TP|H|J|P)\d')
+
+NETS_SYSTEM = (
+    'คุณจำแนกหน้าที่ของเส้นบน PCB จากชื่อเส้นและขาอุปกรณ์ที่ต่ออยู่\n'
+    'power = ไฟเลี้ยงหรือเส้นที่กินกระแสมาก, ground = กราวด์, signal = สัญญาณ\n'
+    'ตอบเป็น JSON บรรทัดเดียว เช่น {"1": "power", "2": "signal"} ห้ามมีข้อความอื่น')
+SUMMARY_SYSTEM = (
+    'คุณสรุปผลตรวจ PCB เป็นภาษาไทยสั้น ๆ ให้นักศึกษา ข้อละหนึ่งบรรทัด เรียงตามลำดับที่ให้มา\n'
+    'ใช้เฉพาะตัวเลขที่ให้มา ห้ามคำนวณหรือเพิ่มตัวเลขเอง')
+
+# เรียงจากเรื่องที่อันตรายที่สุด
+RULES = {'power_width': 'เส้นไฟแคบ', 'copper_gap': 'ทองแดงชิดกัน', 'hole_gap': 'ทองแดงใกล้รู',
+         'ring': 'วงทองแดงรอบรูบาง', 'edge_gap': 'ทองแดงใกล้ขอบบอร์ด'}
+LAYERS = {'top': 'ด้านบน', 'bottom': 'ด้านล่าง'}
+
+
+def net_line(number, name, pins):
+    """pins: [(ref, number, value)] เอา IC ขึ้นก่อนเพราะบอกหน้าที่ได้ชัดกว่า R/C"""
+    pins = [(r, n, '' if v == '~' else v) for r, n, v in pins]
+    order = sorted(pins, key=lambda p: bool(PASSIVE.match(p[0])))
+    shown = ', '.join(f'{r}.{n}({v[:24]})' if v else f'{r}.{n}' for r, n, v in order[:MAX_PINS])
+    more = f' และอีก {len(pins) - MAX_PINS} ขา' if len(pins) > MAX_PINS else ''
+    return f'{number}. {name or "ไม่ทราบชื่อ"}: {shown}{more}'
+
+
+def nets_messages(nets):
+    """nets: [(ชื่อ, pins)] ไม่เกิน BATCH เส้น"""
+    body = '\n'.join(net_line(i, name, pins) for i, (name, pins) in enumerate(nets, 1))
+    return [{'role': 'system', 'content': NETS_SYSTEM}, {'role': 'user', 'content': body}]
+
+
+def nets_answer(roles):
+    return json.dumps({str(i): r for i, r in enumerate(roles, 1)})
+
+
+def parse_roles(text, count):
+    """คืน [role] ครบ count ตัว หรือ None ถ้าตอบผิดรูปแบบ"""
+    text = re.sub(r'<think>.*?</think>', '', text, flags=re.S)
+    m = re.search(r'\{[^{}]*\}', text)
+    try:
+        got = json.loads(m[0]) if m else None
+    except json.JSONDecodeError:
+        return None
+    roles = [got.get(str(i)) for i in range(1, count + 1)] if got else []
+    return roles if len(roles) == count and len(got) == count and all(r in ROLES for r in roles) else None
+
+
+def facts(issues):
+    """รวมปัญหาชนิดเดียวกันบนเส้นเดียวกันเป็นข้อเดียว แล้วเรียงตามความสำคัญ"""
+    found = {}
+    for i in issues:
+        found.setdefault((i.rule, i.net, i.layer), []).append(i)
+    out = []
+    for (rule, net, layer), same in found.items():
+        worst = min(same, key=lambda i: i.measured / i.required)
+        out.append({'rule': rule, 'net': net, 'layer': layer, 'measured': round(worst.measured, 2),
+                    'required': round(worst.required, 2), 'count': sum(len(i.boxes) for i in same)})
+    rank = list(RULES)
+    return sorted(out, key=lambda f: (rank.index(f['rule']), f['measured'] / f['required']))
+
+
+def summary_messages(found):
+    body = '\n'.join(
+        f'{n}. {RULES[f["rule"]]} | {f["net"] or "ไม่ทราบชื่อ"} | {LAYERS[f["layer"]]} | '
+        f'วัดได้ {f["measured"]:.2f} mm | ต้อง {f["required"]:.2f} mm | {f["count"]} จุด'
+        for n, f in enumerate(found, 1)) or 'ไม่พบปัญหา'
+    return [{'role': 'system', 'content': SUMMARY_SYSTEM}, {'role': 'user', 'content': body}]
+
+
+def summary_is_safe(text, found):
+    """ทุกบรรทัดต้องพูดถึงข้อของตัวเอง ใช้ตัวเลขถูกตัว และไม่มีตัวเลขแปลกปลอม"""
+    lines = [s for s in text.strip().splitlines() if s.strip()]
+    if not found:
+        return len(lines) == 1 and 'ไม่พบ' in text and not re.search(r'\d', text)
+    if len(lines) != len(found):
+        return False
+    for n, (line, f) in enumerate(zip(lines, found), 1):
+        name = f['net'] or 'ไม่ทราบชื่อ'
+        if not line.startswith(f'{n}. ') or name not in line:
+            return False
+        numbers = re.findall(r'\d+(?:\.\d+)?', line[len(f'{n}. '):].replace(name, ' ', 1))
+        need = [f'{f["measured"]:.2f}', f'{f["required"]:.2f}']
+        if not all(x in numbers for x in need) or set(numbers) - {*need, str(f['count'])}:
+            return False
+    return True

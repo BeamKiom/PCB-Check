@@ -1,0 +1,10 @@
+[
+  {"repo": "brainsmoke/pdk_prog", "name": "PDK_VCC", "role": "power", "why": "ออปแอมป์ขับเป็นไฟเลี้ยงให้ชิปที่กำลังโปรแกรม"},
+  {"repo": "solar-cooker-UHasselt/kicad-adafruit-max31865", "name": "Net-(J2-Pin_4)", "role": null, "why": "ขากระตุ้นหัววัดอุณหภูมิ ไม่ใช่ไฟเลี้ยง แต่ symbol ระบุเป็นขาไฟ"},
+  {"repo": "solar-cooker-UHasselt/kicad-adafruit-max31865", "name": "Net-(U1-BIAS)", "role": null, "why": "แรงดันอ้างอิงของหัววัด"},
+  {"repo": "Jana-Marie/ligra", "name": "Net-(J7-Pin_1)", "role": null, "why": "เส้นวัดกระแสที่มีกระแส LED ไหลผ่าน ตีความได้สองแบบ"},
+  {"repo": "portlandhodl/nyan-keys-hardware", "name": "Net-(U3-V12PHYHS)", "role": null, "why": "จุดกรองภายในชิป"},
+  {"repo": "brainsmoke/pdk_prog", "name": "PDK_VPP", "role": "power", "why": "ออปแอมป์ขับเป็นแรงดันโปรแกรมให้ชิป"},
+  {"repo": "duckyb/urchin", "name": "RAW", "role": "power", "why": "ไฟแบตเตอรี่หลังสวิตช์ symbol ระบุเป็นขา input"},
+  {"repo": "duckyb/urchin", "name": "R_RAW", "role": "power", "why": "ไฟแบตเตอรี่หลังสวิตช์ symbol ระบุเป็นขา input"}
+]

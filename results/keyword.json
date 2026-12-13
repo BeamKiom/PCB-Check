@@ -1,0 +1,103 @@
+{
+ "args": {
+  "keyword": "True",
+  "model": "None",
+  "adapter": "None",
+  "name": "None",
+  "batch": "8",
+  "limit": "None"
+ },
+ "named": {
+  "nets": 298,
+  "valid_json": 1.0,
+  "accuracy": 0.8993288590604027,
+  "per_role": {
+   "power": {
+    "precision": 0.9253731343283582,
+    "recall": 0.7126436781609196,
+    "f1": 0.8051948051948052,
+    "count": 87
+   },
+   "ground": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "count": 27
+   },
+   "signal": {
+    "precision": 0.8774509803921569,
+    "recall": 0.9728260869565217,
+    "f1": 0.922680412371134,
+    "count": 184
+   }
+  },
+  "macro_f1": 0.9092917391886464,
+  "confusion": {
+   "power": {
+    "power": 62,
+    "ground": 0,
+    "signal": 25,
+    "invalid": 0
+   },
+   "ground": {
+    "power": 0,
+    "ground": 27,
+    "signal": 0,
+    "invalid": 0
+   },
+   "signal": {
+    "power": 5,
+    "ground": 0,
+    "signal": 179,
+    "invalid": 0
+   }
+  }
+ },
+ "auto": {
+  "nets": 298,
+  "valid_json": 1.0,
+  "accuracy": 0.6174496644295302,
+  "per_role": {
+   "power": {
+    "precision": 0,
+    "recall": 0.0,
+    "f1": 0,
+    "count": 87
+   },
+   "ground": {
+    "precision": 0,
+    "recall": 0.0,
+    "f1": 0,
+    "count": 27
+   },
+   "signal": {
+    "precision": 0.6174496644295302,
+    "recall": 1.0,
+    "f1": 0.7634854771784232,
+    "count": 184
+   }
+  },
+  "macro_f1": 0.2544951590594744,
+  "confusion": {
+   "power": {
+    "power": 0,
+    "ground": 0,
+    "signal": 87,
+    "invalid": 0
+   },
+   "ground": {
+    "power": 0,
+    "ground": 0,
+    "signal": 27,
+    "invalid": 0
+   },
+   "signal": {
+    "power": 0,
+    "ground": 0,
+    "signal": 184,
+    "invalid": 0
+   }
+  }
+ },
+ "summary_safe": null
+}
