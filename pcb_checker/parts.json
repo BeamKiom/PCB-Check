@@ -1,113 +1,905 @@
 {
-  "_note": "amps = กระแสสูงสุดที่อุปกรณ์จ่ายได้ (source, regulator) หรือกินได้ (load) ไม่แน่ใจให้ปัดขึ้น. pattern เทียบกับชื่อรุ่นตัวพิมพ์ใหญ่ที่ตัดวงเล็บและคำบอกตัวถังแล้ว. pins: หน้าที่ขา -> เลขขาหรือชื่อขา. source: เอกสารที่ใช้ ควรเปิด datasheet ฉบับผู้ผลิตตรวจซ้ำ",
-  "parts": [
-    {"family": "78xx", "kind": "regulator", "amps": 1.5, "pattern": "(L|LM|MC|UA|KA|NJM)?78(0[5-9]|1[0-9]|2[0-4])[A-Z0-9]*",
-     "names": ["LM7805", "L7809", "LM7812", "7805"], "test_only": ["MC7805", "L7805CV", "UA7805"],
-     "pins": {"in": ["1", "VI", "IN", "VIN", "INPUT"], "gnd": ["2", "GND", "COM"], "out": ["3", "VO", "OUT", "VOUT", "OUTPUT"]},
-     "needs": ["in_cap", "out_cap"], "source": "ST L78 datasheet (TO-220: 1 IN, 2 GND, 3 OUT; 1.5 A)"},
-    {"family": "79xx", "kind": "regulator", "amps": 1.5, "pattern": "(L|LM|MC|UA|KA)?79(0[5-9]|1[0-9]|2[0-4])[A-Z0-9]*",
-     "names": ["LM7905", "L7912"], "test_only": ["MC7905"],
-     "pins": {"gnd": ["1", "GND"], "in": ["2", "VI", "IN"], "out": ["3", "VO", "OUT"]},
-     "needs": ["in_cap", "out_cap"], "source": "ST L79 datasheet (TO-220: 1 GND, 2 IN, 3 OUT; 1.5 A)"},
-    {"family": "78Lxx", "kind": "regulator", "amps": 0.1, "pattern": "(L|LM|MC|UA)?78L(0[5-9]|1[0-9]|33|2[0-4])[A-Z0-9]*",
-     "names": ["L78L05", "L78L33"], "test_only": ["MC78L05"],
-     "pins": {"in": ["VI", "IN", "VIN"], "gnd": ["GND"], "out": ["VO", "OUT", "VOUT"]},
-     "needs": ["in_cap", "out_cap"], "source": "ST L78L datasheet (100 mA; ขาต่างกันตามตัวถัง จึงใช้ชื่อขาเท่านั้น)"},
-    {"family": "AMS1117", "kind": "regulator", "amps": 1.0, "pattern": "AMS1117(-?(\\d\\.\\d|ADJ))?",
-     "names": ["AMS1117-3.3", "AMS1117-5.0", "AMS1117"], "test_only": [],
-     "pins": {"gnd": ["1", "GND", "ADJ", "GND/ADJ", "ADJ/GND"], "out": ["2", "4", "VOUT", "OUT", "VO"], "in": ["3", "VIN", "IN", "VI"]},
-     "needs": ["in_cap", "out_cap"], "source": "Advanced Monolithic Systems AMS1117 datasheet (SOT-223: 1 GND/ADJ, 2 OUT, 3 IN, tab OUT; 1 A)"},
-    {"family": "LM1117", "kind": "regulator", "amps": 0.8, "pattern": "(LM|LD|NCP)1117[A-Z]*(-?(\\d\\.\\d|ADJ))?",
-     "names": ["LM1117-3.3", "LM1117"], "test_only": ["LD1117-3.3"],
-     "pins": {"gnd": ["1", "GND", "ADJ", "GND/ADJ", "ADJ/GND"], "out": ["2", "4", "VOUT", "OUT", "VO"], "in": ["3", "VIN", "IN", "VI"]},
-     "needs": ["in_cap", "out_cap"], "source": "TI LM1117 datasheet (SOT-223: 1 GND/ADJ, 2 OUT, 3 IN; 800 mA)"},
-    {"family": "LM317", "kind": "regulator", "amps": 1.5, "pattern": "LM317[A-Z]*",
-     "names": ["LM317", "LM317T"], "test_only": ["LM317DCYR"],
-     "pins": {"out": ["2", "VO", "OUT", "OUTPUT"], "in": ["3", "VI", "IN", "VIN", "INPUT"]},
-     "needs": ["in_cap", "out_cap"], "source": "TI LM317 datasheet (TO-220: 1 ADJ, 2 OUT, 3 IN; 1.5 A)"},
-    {"family": "LM2596", "kind": "regulator", "amps": 3, "pattern": "(LM|XL)2596[A-Z]*(-?(\\d\\.\\d|ADJ))?",
-     "names": ["LM2596S-5.0", "LM2596S-ADJ", "LM2596"], "test_only": ["XL2596S-ADJ"],
-     "pins": {"in": ["1", "VIN", "IN"], "out": ["2", "OUTPUT", "OUT", "SW", "VOUT"], "gnd": ["3", "GND"]},
-     "needs": ["in_cap"], "source": "TI LM2596 datasheet (TO-263-5: 1 VIN, 2 OUTPUT, 3 GND, 4 FB, 5 ON/OFF; 3 A)"},
-    {"family": "MP1584", "kind": "regulator", "amps": 3, "pattern": "MP1584[A-Z]*",
-     "names": ["MP1584EN", "MP1584"], "test_only": [],
-     "pins": {"out": ["1", "SW"], "gnd": ["5", "GND"], "in": ["7", "VIN", "IN"]},
-     "needs": ["in_cap"], "source": "Monolithic Power MP1584 datasheet (SOIC-8: 1 SW, 5 GND, 7 VIN; 3 A)"},
-    {"family": "XL4015", "kind": "regulator", "amps": 5, "pattern": "XL4015[A-Z0-9]*",
-     "names": ["XL4015E1", "XL4015"], "test_only": [],
-     "pins": {"gnd": ["1", "GND"], "out": ["3", "SW"], "in": ["5", "VIN", "IN"]},
-     "needs": ["in_cap"], "source": "XLSEMI XL4015 datasheet (TO-263-5: 1 GND, 3 SW, 5 VIN; 5 A)"},
-
-    {"family": "DC jack", "kind": "source", "amps": 2.5, "pattern": "(DC-?0\\d\\d[A-Z]*|PJ-?0\\d\\d[A-Z]*|DC ?JACK|BARREL.*)",
-     "names": ["DC-005", "DC Jack", "PJ-002A"], "test_only": ["DC-044"],
-     "pins": {"out": ["1", "+", "V+", "VCC"]}, "needs": [], "source": "CUI PJ-002A datasheet (2.5 A); แจ็ค DC-005 ทั่วไประบุ 0.5-3 A ใช้ค่าสูง"},
-    {"family": "USB micro", "kind": "source", "amps": 1.8, "pattern": "MICRO[- ]?USB.*|USB[- ]?MICRO.*|MICROUSB.*",
-     "names": ["Micro-USB", "MICRO USB 5P"], "test_only": ["USB-Micro-B"],
-     "pins": {"out": ["1", "VBUS", "VCC", "V+"]}, "needs": [], "source": "Molex 47346 Micro-USB datasheet (1.8 A ต่อขา VBUS)"},
-    {"family": "USB-C", "kind": "source", "amps": 3, "pattern": "(TYPE-?C.*|USB[- ]?C.*|USB[- ]?TYPE[- ]?C.*)",
-     "names": ["TYPE-C-31-M-12", "USB-C 16P", "USB-C"], "test_only": ["USB TYPE-C 6P"],
-     "pins": {"out": ["A4", "B4", "A9", "B9", "A4_B9", "VBUS"]}, "needs": [], "source": "USB Type-C Specification 2.x (สาย 3 A ไม่มี e-marker)"},
-    {"family": "USB-A", "kind": "source", "amps": 1.5, "pattern": "USB[- ]?A.*|USB[- ]?AF.*|USB[- ]?AM.*",
-     "names": ["USB-A", "USB-AF"], "test_only": ["USB-AM"],
-     "pins": {"out": ["1", "VBUS", "VCC"]}, "needs": [], "source": "USB BC1.2 (พอร์ตชาร์จ 1.5 A)"},
-    {"family": "18650", "kind": "source", "amps": 5, "pattern": "18650.*|BATTERY-?18650",
-     "names": ["18650"], "test_only": ["18650 HOLDER"],
-     "pins": {"out": ["1", "+", "BAT+"]}, "needs": [], "source": "Samsung INR18650-25R datasheet (จ่ายต่อเนื่องได้มากกว่า 5 A ใช้ 5 A เป็นค่าวงจรนักศึกษา)"},
-    {"family": "LiPo", "kind": "source", "amps": 5, "pattern": "LIPO.*|LI-?PO.*|BATTERY",
-     "names": ["LiPo", "Battery"], "test_only": ["LI-PO 1S"],
-     "pins": {"out": ["1", "+", "BAT+"]}, "needs": [], "source": "ค่าโดยประมาณของแบต LiPo 1-3S ที่นักศึกษาใช้ (ตรวจกับสเปกแบตจริง)"},
-    {"family": "XT60", "kind": "source", "amps": 10, "pattern": "XT60.*|XT30.*",
-     "names": ["XT60"], "test_only": ["XT30"],
-     "pins": {"out": ["1", "+"]}, "needs": [], "source": "AMASS XT60 datasheet (ขั้วต่อ 30 A ขึ้นไป ใช้ขั้นสูงสุดของเรา 10 A)"},
-    {"family": "Fuse", "kind": "source", "amps": 10, "amps_from_value": true, "pattern": "(\\d+(\\.\\d+)?) ?M?A ?FUSE|FUSE.*|(\\d+(\\.\\d+)?) ?M?A",
-     "names": ["2A Fuse", "Fuse"], "test_only": ["1A FUSE"],
-     "pins": {}, "needs": [], "source": "ค่ากระแสอ่านจากชื่อฟิวส์ ถ้าไม่มีตัวเลขใช้ 10 A"},
-    {"family": "Bridge", "kind": "source", "amps": 3, "amps_by_name": {"DB10": 1, "KBP3": 3, "KBP2": 2, "KBU8": 8, "MB": 0.5, "GBU": 8},
-     "pattern": "(DB10[1-7]S?|KBP\\d{3}|KBU\\d{3,4}|MB\\d+S|GBU\\d+[A-Z]?)",
-     "names": ["DB107", "KBP307", "KBU810"], "test_only": ["MB10S"],
-     "pins": {"out": ["+", "1"]}, "needs": [], "source": "Diodes Inc. DB101-107 (1 A), KBP3xx (3 A), KBU8xx (8 A), MB10S (0.5 A) datasheets"},
-
-    {"family": "L298N", "kind": "load", "amps": 4, "pattern": "L298[NP]?",
-     "names": ["L298N", "L298"], "test_only": ["L298P"],
-     "pins": {"supply": ["4", "VS"]}, "needs": [], "source": "ST L298 datasheet (2 A ต่อช่อง x2; ขา 4 VS)"},
-    {"family": "DRV8833", "kind": "load", "amps": 3, "pattern": "DRV8833[A-Z]*",
-     "names": ["DRV8833PWP", "DRV8833"], "test_only": [],
-     "pins": {"supply": ["12", "VM"]}, "needs": [], "source": "TI DRV8833 datasheet (1.5 A ต่อช่อง x2; HTSSOP-16 ขา 12 VM)"},
-    {"family": "DRV8825", "kind": "load", "amps": 2.5, "pattern": "DRV8825[A-Z]*",
-     "names": ["DRV8825"], "test_only": [],
-     "pins": {"supply": ["VMA", "VMB", "VM"]}, "needs": [], "source": "TI DRV8825 datasheet (2.5 A)"},
-    {"family": "A4988", "kind": "load", "amps": 2, "pattern": "A4988[A-Z]*",
-     "names": ["A4988"], "test_only": [],
-     "pins": {"supply": ["VBB1", "VBB2", "VMOT", "VBB"]}, "needs": [], "source": "Allegro A4988 datasheet (2 A)"},
-    {"family": "TB6612", "kind": "load", "amps": 2.4, "pattern": "TB6612[A-Z]*",
-     "names": ["TB6612FNG", "TB6612"], "test_only": [],
-     "pins": {"supply": ["VM1", "VM2", "VM3", "VM"]}, "needs": [], "source": "Toshiba TB6612FNG datasheet (1.2 A ต่อช่อง x2)"},
-    {"family": "ULN2003", "kind": "load", "amps": 2.5, "pattern": "ULN200[34][A-Z]*",
-     "names": ["ULN2003A", "ULN2003"], "test_only": ["ULN2004A"],
-     "pins": {"supply": ["9", "COM"]}, "needs": [], "source": "TI ULN2003A datasheet (500 mA ต่อช่อง ใช้ค่ารวมทั้งตัว 2.5 A)"},
-    {"family": "Relay SRD", "kind": "load", "amps": 0.1, "pattern": "SRD-\\d\\dVDC.*|RELAY.*",
-     "names": ["SRD-05VDC-SL-C", "SRD-12VDC-SL-C"], "test_only": ["SRD-24VDC-SL-C"],
-     "pins": {"supply": ["1", "2", "COIL", "COIL1", "COIL2", "A1", "A2"], "contact": ["3", "4", "5", "COM", "NO", "NC"]}, "needs": [], "source": "Songle SRD datasheet (คอยล์ 5V 71 mA, 12V 30 mA)"},
-    {"family": "Servo", "kind": "load", "amps": 3, "pattern": "(SG90|MG90S?|MG996R?|SERVO.*)",
-     "names": ["SG90", "MG996R", "Servo"], "test_only": ["MG90S"],
-     "pins": {"supply": ["2", "V+", "VCC", "+"]}, "needs": [], "source": "TowerPro SG90 (~0.7 A ตอนกักตัว), MG996R (~2.5 A) ใช้ค่าสูง"},
-    {"family": "ESP32", "kind": "load", "amps": 0.5, "pattern": "ESP32.*|NODEMCU.*|ESP8266.*|ESP-?\\d+.*",
-     "names": ["ESP32-DEVKIT-30P", "ESP32-WROOM-32", "ESP32-WROOM-32E"], "test_only": ["ESP32-S3-WROOM-1"],
-     "pins": {"supply": ["2", "3V3", "VDD", "3.3V", "VIN", "5V", "VCC"]}, "needs": [], "source": "Espressif ESP32-WROOM-32 datasheet (ช่วงส่ง Wi-Fi สูงสุดราว 500 mA)"},
-    {"family": "Arduino Nano", "kind": "load", "amps": 0.5, "pattern": "ARDUINO.*",
-     "names": ["Arduino Nano", "Arduino Pro Mini"], "test_only": ["Arduino Uno"],
-     "pins": {"supply": ["5V", "VIN", "+5V", "VCC"]}, "needs": [], "source": "Arduino Nano docs (ฟิวส์ USB 500 mA)"},
-    {"family": "RPi Pico", "kind": "load", "amps": 0.3, "pattern": "(RPI|RASPBERRY ?PI) ?PICO.*",
-     "names": ["RPi Pico"], "test_only": ["Raspberry Pi Pico"],
-     "pins": {"supply": ["39", "40", "VSYS", "VBUS"]}, "needs": [], "source": "Raspberry Pi Pico datasheet (ขา 39 VSYS, 40 VBUS)"},
-    {"family": "WS2812", "kind": "load", "amps": 0.06, "pattern": "(WS2812[A-Z0-9-]*|SK6812[A-Z0-9-]*)",
-     "names": ["WS2812B", "WS2812"], "test_only": ["SK6812"],
-     "pins": {"supply": ["1", "VDD", "VCC"]}, "needs": [], "source": "Worldsemi WS2812B datasheet (ราว 60 mA ต่อดวงเมื่อขาวเต็ม)"},
-    {"family": "LED", "kind": "led", "amps": 0.02, "pattern": "LED.*",
-     "names": ["LED-RED", "LED-GREEN", "LED 0805", "LED"], "test_only": ["LED-BLUE"],
-     "pins": {"a": ["2", "A", "+", "ANODE"], "k": ["1", "K", "-", "CATHODE"]}, "needs": ["series_r"], "source": "LED ทั่วไป 20 mA"},
-    {"family": "Electrolytic cap", "kind": "polar_cap", "amps": 0.01, "pattern": "\\d+(\\.\\d+)? ?U[F]? ?/ ?\\d+ ?V",
-     "names": ["100uF/25V", "470uF/16V"], "test_only": ["1000UF/35V"],
-     "pins": {"+": ["1", "+"], "-": ["2", "-"]}, "needs": [], "source": "ตัวเก็บประจุอิเล็กโทรไลต์: ขา 1 เป็น + ตามแบบ footprint CP ของ KiCad และ EasyEDA"}
-  ]
+ "_note": "amps = กระแสสูงสุดที่อุปกรณ์จ่ายได้ (source, regulator) หรือกินได้ (load) ไม่แน่ใจให้ปัดขึ้น. pattern เทียบกับชื่อรุ่นตัวพิมพ์ใหญ่ที่ตัดวงเล็บและคำบอกตัวถังแล้ว. pins: หน้าที่ขา -> เลขขาหรือชื่อขา. source: ค่าที่อ่านจากเอกสาร ref: ลิงก์ที่เปิดดูได้ (ว่างถ้าไม่มี datasheet เดียว) ตรวจ 15 ธ.ค. 2569",
+ "parts": [
+  {
+   "family": "78xx",
+   "kind": "regulator",
+   "amps": 1.5,
+   "pattern": "(L|LM|MC|UA|KA|NJM)?78(0[5-9]|1[0-9]|2[0-4])[A-Z0-9]*",
+   "names": [
+    "LM7805",
+    "L7809",
+    "LM7812",
+    "7805"
+   ],
+   "test_only": [
+    "MC7805",
+    "L7805CV",
+    "UA7805"
+   ],
+   "pins": {
+    "in": [
+     "1",
+     "VI",
+     "IN",
+     "VIN",
+     "INPUT"
+    ],
+    "gnd": [
+     "2",
+     "GND",
+     "COM"
+    ],
+    "out": [
+     "3",
+     "VO",
+     "OUT",
+     "VOUT",
+     "OUTPUT"
+    ]
+   },
+   "needs": [
+    "in_cap",
+    "out_cap"
+   ],
+   "source": "ST L78 datasheet: กระแสออกสูงสุด 1.5 A (TO-220: 1 IN, 2 GND, 3 OUT) ลิงก์เป็นสำเนาบน alldatasheet",
+   "ref": "https://www.alldatasheet.com/datasheet-pdf/pdf/603587/STMICROELECTRONICS/L7805.html"
+  },
+  {
+   "family": "79xx",
+   "kind": "regulator",
+   "amps": 1.5,
+   "pattern": "(L|LM|MC|UA|KA)?79(0[5-9]|1[0-9]|2[0-4])[A-Z0-9]*",
+   "names": [
+    "LM7905",
+    "L7912"
+   ],
+   "test_only": [
+    "MC7905"
+   ],
+   "pins": {
+    "gnd": [
+     "1",
+     "GND"
+    ],
+    "in": [
+     "2",
+     "VI",
+     "IN"
+    ],
+    "out": [
+     "3",
+     "VO",
+     "OUT"
+    ]
+   },
+   "needs": [
+    "in_cap",
+    "out_cap"
+   ],
+   "source": "ST L79 product page: กระแสออก 1.5 A (TO-220: 1 GND, 2 IN, 3 OUT)",
+   "ref": "https://st.com/en/power-management/l79.html"
+  },
+  {
+   "family": "78Lxx",
+   "kind": "regulator",
+   "amps": 0.1,
+   "pattern": "(L|LM|MC|UA)?78L(0[5-9]|1[0-9]|33|2[0-4])[A-Z0-9]*",
+   "names": [
+    "L78L05",
+    "L78L33"
+   ],
+   "test_only": [
+    "MC78L05"
+   ],
+   "pins": {
+    "in": [
+     "VI",
+     "IN",
+     "VIN"
+    ],
+    "gnd": [
+     "GND"
+    ],
+    "out": [
+     "VO",
+     "OUT",
+     "VOUT"
+    ]
+   },
+   "needs": [
+    "in_cap",
+    "out_cap"
+   ],
+   "source": "ST L78L product page: กระแสออกสูงสุด 100 mA; ขาต่างกันตามตัวถัง จึงใช้ชื่อขาเท่านั้น",
+   "ref": "https://st.com/en/power-management/l78l.html"
+  },
+  {
+   "family": "AMS1117",
+   "kind": "regulator",
+   "amps": 1.0,
+   "pattern": "AMS1117(-?(\\d\\.\\d|ADJ))?",
+   "names": [
+    "AMS1117-3.3",
+    "AMS1117-5.0",
+    "AMS1117"
+   ],
+   "test_only": [],
+   "pins": {
+    "gnd": [
+     "1",
+     "GND",
+     "ADJ",
+     "GND/ADJ",
+     "ADJ/GND"
+    ],
+    "out": [
+     "2",
+     "4",
+     "VOUT",
+     "OUT",
+     "VO"
+    ],
+    "in": [
+     "3",
+     "VIN",
+     "IN",
+     "VI"
+    ]
+   },
+   "needs": [
+    "in_cap",
+    "out_cap"
+   ],
+   "source": "AMS1117 datasheet: 1 A (SOT-223: 1 GND/ADJ, 2 OUT, 3 IN, แท็บ OUT) ลิงก์เป็นสำเนาบน Waveshare",
+   "ref": "https://files.waveshare.com/upload/b/b8/AMS1117-datasheet.pdf"
+  },
+  {
+   "family": "LM1117",
+   "kind": "regulator",
+   "amps": 0.8,
+   "pattern": "(LM|LD|NCP)1117[A-Z]*(-?(\\d\\.\\d|ADJ))?",
+   "names": [
+    "LM1117-3.3",
+    "LM1117"
+   ],
+   "test_only": [
+    "LD1117-3.3"
+   ],
+   "pins": {
+    "gnd": [
+     "1",
+     "GND",
+     "ADJ",
+     "GND/ADJ",
+     "ADJ/GND"
+    ],
+    "out": [
+     "2",
+     "4",
+     "VOUT",
+     "OUT",
+     "VO"
+    ],
+    "in": [
+     "3",
+     "VIN",
+     "IN",
+     "VI"
+    ]
+   },
+   "needs": [
+    "in_cap",
+    "out_cap"
+   ],
+   "source": "TI LM1117 datasheet SNOS412Q: 800 mA (SOT-223: 1 GND/ADJ, 2 OUT, 3 IN)",
+   "ref": "https://www.ti.com/product/LM1117"
+  },
+  {
+   "family": "LM317",
+   "kind": "regulator",
+   "amps": 1.5,
+   "pattern": "LM317[A-Z]*",
+   "names": [
+    "LM317",
+    "LM317T"
+   ],
+   "test_only": [
+    "LM317DCYR"
+   ],
+   "pins": {
+    "out": [
+     "2",
+     "VO",
+     "OUT",
+     "OUTPUT"
+    ],
+    "in": [
+     "3",
+     "VI",
+     "IN",
+     "VIN",
+     "INPUT"
+    ]
+   },
+   "needs": [
+    "in_cap",
+    "out_cap"
+   ],
+   "source": "TI LM317 datasheet SLVS044: 1.5 A (TO-220: 1 ADJ, 2 OUT, 3 IN)",
+   "ref": "https://www.ti.com/product/LM317"
+  },
+  {
+   "family": "LM2596",
+   "kind": "regulator",
+   "amps": 3,
+   "pattern": "(LM|XL)2596[A-Z]*(-?(\\d\\.\\d|ADJ))?",
+   "names": [
+    "LM2596S-5.0",
+    "LM2596S-ADJ",
+    "LM2596"
+   ],
+   "test_only": [
+    "XL2596S-ADJ"
+   ],
+   "pins": {
+    "in": [
+     "1",
+     "VIN",
+     "IN"
+    ],
+    "out": [
+     "2",
+     "OUTPUT",
+     "OUT",
+     "SW",
+     "VOUT"
+    ],
+    "gnd": [
+     "3",
+     "GND"
+    ]
+   },
+   "needs": [
+    "in_cap"
+   ],
+   "source": "TI LM2596 datasheet SNVS124G: 3 A (TO-263-5: 1 VIN, 2 OUTPUT, 3 GND, 4 FB, 5 ON/OFF)",
+   "ref": "https://www.ti.com/product/LM2596"
+  },
+  {
+   "family": "MP1584",
+   "kind": "regulator",
+   "amps": 3,
+   "pattern": "MP1584[A-Z]*",
+   "names": [
+    "MP1584EN",
+    "MP1584"
+   ],
+   "test_only": [],
+   "pins": {
+    "out": [
+     "1",
+     "SW"
+    ],
+    "gnd": [
+     "5",
+     "GND"
+    ],
+    "in": [
+     "7",
+     "VIN",
+     "IN"
+    ]
+   },
+   "needs": [
+    "in_cap"
+   ],
+   "source": "MPS MP1584 datasheet r1.1: 3 A (SOIC-8: 1 SW, 5 GND, 7 VIN)",
+   "ref": "https://www.monolithicpower.com/pub/media/document/MP1584_r1.1.pdf"
+  },
+  {
+   "family": "XL4015",
+   "kind": "regulator",
+   "amps": 5,
+   "pattern": "XL4015[A-Z0-9]*",
+   "names": [
+    "XL4015E1",
+    "XL4015"
+   ],
+   "test_only": [],
+   "pins": {
+    "gnd": [
+     "1",
+     "GND"
+    ],
+    "out": [
+     "3",
+     "SW"
+    ],
+    "in": [
+     "5",
+     "VIN",
+     "IN"
+    ]
+   },
+   "needs": [
+    "in_cap"
+   ],
+   "source": "XLSEMI XL4015 datasheet: 5 A (TO-263-5: 1 GND, 2 FB, 3 SW, 4 VC, 5 VIN) ลิงก์เป็นสำเนาบน Handsontec",
+   "ref": "https://handsontec.com/dataspecs/IC/XL4015.pdf"
+  },
+  {
+   "family": "DC jack",
+   "kind": "source",
+   "amps": 2.5,
+   "pattern": "(DC-?0\\d\\d[A-Z]*|PJ-?0\\d\\d[A-Z]*|DC ?JACK|BARREL.*)",
+   "names": [
+    "DC-005",
+    "DC Jack",
+    "PJ-002A"
+   ],
+   "test_only": [
+    "DC-044"
+   ],
+   "pins": {
+    "out": [
+     "1",
+     "+",
+     "V+",
+     "VCC"
+    ]
+   },
+   "needs": [],
+   "source": "CUI/Same Sky PJ-002A datasheet: 2.5 A ที่ 24 V; แจ็ค DC-005 ทั่วไประบุ 0.5-3 A",
+   "ref": "https://jp.sameskydevices.com/product/resource/pj-002a.pdf"
+  },
+  {
+   "family": "USB micro",
+   "kind": "source",
+   "amps": 1.8,
+   "pattern": "MICRO[- ]?USB.*|USB[- ]?MICRO.*|MICROUSB.*",
+   "names": [
+    "Micro-USB",
+    "MICRO USB 5P"
+   ],
+   "test_only": [
+    "USB-Micro-B"
+   ],
+   "pins": {
+    "out": [
+     "1",
+     "VBUS",
+     "VCC",
+     "V+"
+    ]
+   },
+   "needs": [],
+   "source": "Molex 47346 (element14): ขาไฟ 1.8 A ขาสัญญาณ 1 A",
+   "ref": "https://au.element14.com/molex/47346-0001/micro-usb-conn-2-0-type-b-r-a/dp/1568026"
+  },
+  {
+   "family": "USB-C",
+   "kind": "source",
+   "amps": 3,
+   "pattern": "(TYPE-?C.*|USB[- ]?C.*|USB[- ]?TYPE[- ]?C.*)",
+   "names": [
+    "TYPE-C-31-M-12",
+    "USB-C 16P",
+    "USB-C"
+   ],
+   "test_only": [
+    "USB TYPE-C 6P"
+   ],
+   "pins": {
+    "out": [
+     "A4",
+     "B4",
+     "A9",
+     "B9",
+     "A4_B9",
+     "VBUS"
+    ]
+   },
+   "needs": [],
+   "source": "TI SSZTBJ8 สรุปสเปก Type-C: สายทั่วไปไม่มี e-marker จ่ายได้ 3 A (5 A ต้องมี e-marker)",
+   "ref": "https://ti.com/lit/pdf/ssztbj8"
+  },
+  {
+   "family": "USB-A",
+   "kind": "source",
+   "amps": 1.5,
+   "pattern": "USB[- ]?A.*|USB[- ]?AF.*|USB[- ]?AM.*",
+   "names": [
+    "USB-A",
+    "USB-AF"
+   ],
+   "test_only": [
+    "USB-AM"
+   ],
+   "pins": {
+    "out": [
+     "1",
+     "VBUS",
+     "VCC"
+    ]
+   },
+   "needs": [],
+   "source": "USB BC1.2 (TI SLUAA94): พอร์ตชาร์จ DCP/CDP สูงสุด 1.5 A, พอร์ตข้อมูลปกติ 500 mA",
+   "ref": "https://www.ti.com/document-viewer/lit/html/SLUAA94/GUID-B0D36C0B-E26F-4684-8163-777D2BD2BF11"
+  },
+  {
+   "family": "18650",
+   "kind": "source",
+   "amps": 5,
+   "pattern": "18650.*|BATTERY-?18650",
+   "names": [
+    "18650"
+   ],
+   "test_only": [
+    "18650 HOLDER"
+   ],
+   "pins": {
+    "out": [
+     "1",
+     "+",
+     "BAT+"
+    ]
+   },
+   "needs": [],
+   "source": "Samsung INR18650-25R: จ่ายต่อเนื่อง 20 A; ใช้ 5 A เป็นเพดานของวงจรนักศึกษา (ค่าที่ผู้ออกแบบเลือก ไม่ใช่ค่าจาก datasheet)",
+   "ref": "https://www.kiwiquads.co.nz/wp-content/uploads/INR18650-25R-datasheet.pdf"
+  },
+  {
+   "family": "LiPo",
+   "kind": "source",
+   "amps": 5,
+   "pattern": "LIPO.*|LI-?PO.*|BATTERY",
+   "names": [
+    "LiPo",
+    "Battery"
+   ],
+   "test_only": [
+    "LI-PO 1S"
+   ],
+   "pins": {
+    "out": [
+     "1",
+     "+",
+     "BAT+"
+    ]
+   },
+   "needs": [],
+   "source": "ไม่มี datasheet กลาง: แบต LiPo 1-3S ของนักศึกษา ใช้ 5 A เป็นเพดาน (ค่าที่ผู้ออกแบบเลือก ควรดูสเปกแบตจริง)",
+   "ref": ""
+  },
+  {
+   "family": "XT60",
+   "kind": "source",
+   "amps": 10,
+   "pattern": "XT60.*|XT30.*",
+   "names": [
+    "XT60"
+   ],
+   "test_only": [
+    "XT30"
+   ],
+   "pins": {
+    "out": [
+     "1",
+     "+"
+    ]
+   },
+   "needs": [],
+   "source": "AMASS XT60 (Holybro สรุปสเปก): ต่อเนื่อง 30 A; ใช้ขั้นสูงสุดของเรา 10 A",
+   "ref": "https://docs.holybro.com/power-module-and-pdb/power-module/connector-and-wire-rating"
+  },
+  {
+   "family": "Fuse",
+   "kind": "source",
+   "amps": 10,
+   "amps_from_value": true,
+   "pattern": "(\\d+(\\.\\d+)?) ?M?A ?FUSE|FUSE.*|(\\d+(\\.\\d+)?) ?M?A",
+   "names": [
+    "2A Fuse",
+    "Fuse"
+   ],
+   "test_only": [
+    "1A FUSE"
+   ],
+   "pins": {},
+   "needs": [],
+   "source": "ไม่มี datasheet เดียว: อ่านค่ากระแสจากชื่อฟิวส์ เช่น 2A, 500mA ถ้าไม่มีตัวเลขใช้ 10 A",
+   "ref": ""
+  },
+  {
+   "family": "Bridge",
+   "kind": "source",
+   "amps": 3,
+   "amps_by_name": {
+    "DB10": 1,
+    "KBP0": 1.5,
+    "KBP1": 1.5,
+    "KBP2": 2,
+    "KBP3": 3,
+    "MB": 0.5,
+    "GBU10": 10,
+    "GBU15": 10,
+    "GBU4": 4,
+    "GBU6": 6,
+    "GBU8": 8,
+    "KBU10": 10,
+    "KBU4": 4,
+    "KBU6": 6,
+    "KBU8": 8
+   },
+   "pattern": "(DB10[1-7]S?|KBP\\d{3}|KBU\\d{3,4}|MB\\d+S|GBU\\d+[A-Z]?)",
+   "names": [
+    "DB107",
+    "KBP307",
+    "KBU810"
+   ],
+   "test_only": [
+    "MB10S"
+   ],
+   "pins": {
+    "out": [
+     "+",
+     "1"
+    ]
+   },
+   "needs": [],
+   "source": "Diodes Inc. KBP304G-310G (3 A); KBP005-10 1.5 A, DB10x 1 A, MB10S 0.5 A, GBU4/KBU4 4 A, GBU6/KBU6 6 A, GBU8/KBU8 8 A, GBU10/KBU10 10 A",
+   "ref": "https://diodes.com/datasheet/download/KBP304G-KBP310G.pdf"
+  },
+  {
+   "family": "L298N",
+   "kind": "load",
+   "amps": 4,
+   "pattern": "L298[NP]?",
+   "names": [
+    "L298N",
+    "L298"
+   ],
+   "test_only": [
+    "L298P"
+   ],
+   "pins": {
+    "supply": [
+     "4",
+     "VS"
+    ]
+   },
+   "needs": [],
+   "source": "ST L298 datasheet: 2 A ต่อช่อง รวม 4 A (Multiwatt15 ขา 4 VS)",
+   "ref": "https://www.st.com/en/motor-drivers/l298.html"
+  },
+  {
+   "family": "DRV8833",
+   "kind": "load",
+   "amps": 3,
+   "pattern": "DRV8833[A-Z]*",
+   "names": [
+    "DRV8833PWP",
+    "DRV8833"
+   ],
+   "test_only": [],
+   "pins": {
+    "supply": [
+     "12",
+     "VM"
+    ]
+   },
+   "needs": [],
+   "source": "TI DRV8833 datasheet SLVSAR1E: HTSSOP (PWP) 1.5 A ต่อช่อง x2 = 3 A, TSSOP (PW) 0.5 A ต่อช่อง x2 = 1 A (ขา VM)",
+   "ref": "https://www.ti.com/product/DRV8833",
+   "amps_by_name": {
+    "DRV8833PWP": 3,
+    "DRV8833RTY": 3,
+    "DRV8833PW": 1
+   }
+  },
+  {
+   "family": "DRV8825",
+   "kind": "load",
+   "amps": 2.5,
+   "pattern": "DRV8825[A-Z]*",
+   "names": [
+    "DRV8825"
+   ],
+   "test_only": [],
+   "pins": {
+    "supply": [
+     "VMA",
+     "VMB",
+     "VM"
+    ]
+   },
+   "needs": [],
+   "source": "TI DRV8825 datasheet SLVSA73F: 2.5 A full-scale",
+   "ref": "https://ti.com/document-viewer/DRV8825/datasheet"
+  },
+  {
+   "family": "A4988",
+   "kind": "load",
+   "amps": 2,
+   "pattern": "A4988[A-Z]*",
+   "names": [
+    "A4988"
+   ],
+   "test_only": [],
+   "pins": {
+    "supply": [
+     "VBB1",
+     "VBB2",
+     "VMOT",
+     "VBB"
+    ]
+   },
+   "needs": [],
+   "source": "Allegro A4988: 2 A (ลิงก์เป็นแหล่งรอง RepRap wiki ยังไม่ได้เปิด datasheet Allegro)",
+   "ref": "https://reprap.org/wiki/DRV8825"
+  },
+  {
+   "family": "TB6612",
+   "kind": "load",
+   "amps": 2.4,
+   "pattern": "TB6612[A-Z]*",
+   "names": [
+    "TB6612FNG",
+    "TB6612"
+   ],
+   "test_only": [],
+   "pins": {
+    "supply": [
+     "VM1",
+     "VM2",
+     "VM3",
+     "VM"
+    ]
+   },
+   "needs": [],
+   "source": "Toshiba TB6612FNG datasheet: 1.2 A เฉลี่ยต่อช่อง x2 = 2.4 A (พีก 3.2 A)",
+   "ref": "https://toshiba.semicon-storage.com/info/docget.jsp?did=10660"
+  },
+  {
+   "family": "ULN2003",
+   "kind": "load",
+   "amps": 2.5,
+   "pattern": "ULN200[34][A-Z]*",
+   "names": [
+    "ULN2003A",
+    "ULN2003"
+   ],
+   "test_only": [
+    "ULN2004A"
+   ],
+   "pins": {
+    "supply": [
+     "9",
+     "COM"
+    ]
+   },
+   "needs": [],
+   "source": "TI ULN2003A datasheet SLRS027: 500 mA ต่อช่อง, กระแสรวมขา E 2.5 A",
+   "ref": "https://www.ti.com/product/ULN2003A"
+  },
+  {
+   "family": "Relay SRD",
+   "kind": "load",
+   "amps": 0.1,
+   "pattern": "SRD-\\d\\dVDC.*|RELAY.*",
+   "names": [
+    "SRD-05VDC-SL-C",
+    "SRD-12VDC-SL-C"
+   ],
+   "test_only": [
+    "SRD-24VDC-SL-C"
+   ],
+   "pins": {
+    "supply": [
+     "1",
+     "2",
+     "COIL",
+     "COIL1",
+     "COIL2",
+     "A1",
+     "A2"
+    ],
+    "contact": [
+     "3",
+     "4",
+     "5",
+     "COM",
+     "NO",
+     "NC"
+    ]
+   },
+   "needs": [],
+   "source": "Songle SRD-05VDC-SL-C (LCSC): คอยล์ 5 V 70 Ω = 71.4 mA; คอยล์ 12 V ราว 30 mA (คำนวณจากความต้านทานคอยล์ ยังไม่ได้เปิดตาราง)",
+   "ref": "https://www.lcsc.com/product-detail/C35449.html"
+  },
+  {
+   "family": "Servo",
+   "kind": "load",
+   "amps": 3,
+   "pattern": "(SG90|MG90S?|MG996R?|SERVO.*)",
+   "names": [
+    "SG90",
+    "MG996R",
+    "Servo"
+   ],
+   "test_only": [
+    "MG90S"
+   ],
+   "pins": {
+    "supply": [
+     "2",
+     "V+",
+     "VCC",
+     "+"
+    ]
+   },
+   "needs": [],
+   "source": "TowerPro MG996R: กระแสกักตัว 2.5 A ที่ 6 V; SG90 ราว 0.3-0.8 A; ใช้ 3 A",
+   "ref": "https://components101.com/node/467"
+  },
+  {
+   "family": "ESP32",
+   "kind": "load",
+   "amps": 0.5,
+   "pattern": "ESP32.*|NODEMCU.*|ESP8266.*|ESP-?\\d+.*",
+   "names": [
+    "ESP32-DEVKIT-30P",
+    "ESP32-WROOM-32",
+    "ESP32-WROOM-32E"
+   ],
+   "test_only": [
+    "ESP32-S3-WROOM-1"
+   ],
+   "pins": {
+    "supply": [
+     "2",
+     "3V3",
+     "VDD",
+     "3.3V",
+     "VIN",
+     "5V",
+     "VCC"
+    ]
+   },
+   "needs": [],
+   "source": "Espressif ESP32-WROOM-32 datasheet: แหล่งจ่ายต้องจ่ายได้อย่างน้อย 500 mA",
+   "ref": "https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32_datasheet_en.pdf"
+  },
+  {
+   "family": "Arduino Nano",
+   "kind": "load",
+   "amps": 0.5,
+   "pattern": "ARDUINO.*",
+   "names": [
+    "Arduino Nano",
+    "Arduino Pro Mini"
+   ],
+   "test_only": [
+    "Arduino Uno"
+   ],
+   "pins": {
+    "supply": [
+     "5V",
+     "VIN",
+     "+5V",
+     "VCC"
+    ]
+   },
+   "needs": [],
+   "source": "Arduino docs (power pins): พอร์ต USB จำกัด 500 mA",
+   "ref": "https://docs.arduino.cc/learn/electronics/power-pins"
+  },
+  {
+   "family": "RPi Pico",
+   "kind": "load",
+   "amps": 0.3,
+   "pattern": "(RPI|RASPBERRY ?PI) ?PICO.*",
+   "names": [
+    "RPi Pico"
+   ],
+   "test_only": [
+    "Raspberry Pi Pico"
+   ],
+   "pins": {
+    "supply": [
+     "39",
+     "40",
+     "VSYS",
+     "VBUS"
+    ]
+   },
+   "needs": [],
+   "source": "Raspberry Pi Pico datasheet: ขา 39 VSYS, 40 VBUS; แนะนำโหลด 3V3 ไม่เกิน 300 mA",
+   "ref": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf"
+  },
+  {
+   "family": "WS2812",
+   "kind": "load",
+   "amps": 0.06,
+   "pattern": "(WS2812[A-Z0-9-]*|SK6812[A-Z0-9-]*)",
+   "names": [
+    "WS2812B",
+    "WS2812"
+   ],
+   "test_only": [
+    "SK6812"
+   ],
+   "pins": {
+    "supply": [
+     "1",
+     "VDD",
+     "VCC"
+    ]
+   },
+   "needs": [],
+   "source": "WS2812B datasheet: ราว 12-20 mA ต่อสี ใช้ 60 mA ต่อดวงเมื่อขาวเต็ม (ค่าที่นิยมใช้คำนวณ)",
+   "ref": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8880/WS2812B.pdf"
+  },
+  {
+   "family": "LED",
+   "kind": "led",
+   "amps": 0.02,
+   "pattern": "LED.*",
+   "names": [
+    "LED-RED",
+    "LED-GREEN",
+    "LED 0805",
+    "LED"
+   ],
+   "test_only": [
+    "LED-BLUE"
+   ],
+   "pins": {
+    "a": [
+     "2",
+     "A",
+     "+",
+     "ANODE"
+    ],
+    "k": [
+     "1",
+     "K",
+     "-",
+     "CATHODE"
+    ]
+   },
+   "needs": [
+    "series_r"
+   ],
+   "source": "ไม่มี datasheet เดียว: LED ทั่วไป 20 mA",
+   "ref": ""
+  },
+  {
+   "family": "Electrolytic cap",
+   "kind": "polar_cap",
+   "amps": 0.01,
+   "pattern": "\\d+(\\.\\d+)? ?U[F]? ?/ ?\\d+ ?V",
+   "names": [
+    "100uF/25V",
+    "470uF/16V"
+   ],
+   "test_only": [
+    "1000UF/35V"
+   ],
+   "pins": {
+    "+": [
+     "1",
+     "+"
+    ],
+    "-": [
+     "2",
+     "-"
+    ]
+   },
+   "needs": [],
+   "source": "ไม่มี datasheet เดียว: ขา 1 เป็น + ตาม footprint CP ของ KiCad และ EasyEDA",
+   "ref": ""
+  }
+ ]
 }

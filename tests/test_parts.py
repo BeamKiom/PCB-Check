@@ -103,3 +103,29 @@ def test_pin_keeps_three_argument_form():
 
 def test_relay_contacts_are_not_coil_current():
     assert estimate([Pin('K1', '3', 'SRD-05VDC-SL-C'), Pin('J2', '2', 'KF301-3P')], T) is None
+
+
+def test_every_datasheet_family_has_a_link():
+    """ตระกูลที่มี datasheet ต้องมีลิงก์อ้างอิงจริง ตระกูลที่ไม่มี (LED, ฟิวส์, ตัวเก็บประจุ, LiPo) ต้องบอกเหตุผลใน source"""
+    no_sheet = {'LED', 'Electrolytic cap', 'Fuse', 'LiPo'}
+    for p in T.parts:
+        if p.family in no_sheet:
+            assert p.ref == '', p.family
+        else:
+            assert p.ref.startswith('https://'), p.family
+
+
+def test_bridge_amps_follow_series_number():
+    """GBU4xx = 4 A, GBU8xx = 8 A ตาม datasheet ไม่ใช่ 8 A ทั้งตระกูล"""
+    bridge = T.match('GBU406')
+    assert bridge.amps_for('GBU406') == 4
+    assert bridge.amps_for('GBU808') == 8
+    assert bridge.amps_for('KBU610') == 6
+    assert bridge.amps_for('KBP005') == 1.5
+
+
+def test_drv8833_tssop_is_weaker_than_htssop():
+    """DRV8833PW (TSSOP) 0.5 A ต่อช่อง ส่วน PWP (HTSSOP) 1.5 A ต่อช่อง"""
+    drv = T.match('DRV8833PW')
+    assert drv.amps_for('DRV8833PW') == 1
+    assert drv.amps_for('DRV8833PWP') == 3

@@ -23,6 +23,7 @@ class Part:
     pins: dict = field(default_factory=dict, compare=False, hash=False)
     needs: tuple = ()
     source: str = ''
+    ref: str = ''
     amps_from_value: bool = False
     amps_by_name: dict = field(default_factory=dict, compare=False, hash=False)
 
