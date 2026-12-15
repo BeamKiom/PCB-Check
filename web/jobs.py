@@ -10,8 +10,9 @@ from pathlib import Path
 import shapely
 
 from pcb_checker.easyeda import DesignReadError, apply_design, read_design
+from pcb_checker.kicad import read_kicad
 from pcb_checker.reader import BoardReadError, read_board
-from pcb_checker.rules import Limits, check_board
+from pcb_checker.rules import Limits, capacity, check_board
 
 MAX_FILES, MAX_UNPACKED = 100, 100 * 2**20
 MAX_MEMORY = 4 * 2**30
@@ -67,17 +68,22 @@ def _check_zip(data):
 
 
 def open_board(gerber, design=None):
-    """คืน (board แบบ pickle, ข้อมูลสำหรับวาดภาพ, [(ชื่อเส้น, ขา)])"""
+    """คืน (board แบบ pickle, ข้อมูลสำหรับวาดภาพ, [(ชื่อเส้น, ขา)], ข้อมูลเพิ่ม)
+    ข้อมูลเพิ่ม: has_design, capacity {ชื่อเส้น: (กว้าง mm, A)}, pins {ชื่อเส้น: [Pin]}, boxes {ref: กรอบ}"""
     _check_zip(gerber)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'gerber.zip'
         path.write_bytes(gerber)
         board = read_board(path)
         if design:
-            path = Path(tmp) / 'design.json'
+            kicad = design.lstrip()[:20].startswith(b'(kicad_pcb')  # ดูจากเนื้อไฟล์ ไม่ดูชื่อไฟล์
+            path = Path(tmp) / ('design.kicad_pcb' if kicad else 'design.json')
             path.write_bytes(design)
-            apply_design(board, read_design(path))
-    return pickle.dumps(board), _drawing(board), _nets(board)
+            apply_design(board, read_kicad(path) if kicad else read_design(path))
+    limits = Limits.load()
+    caps = {n: c for n in board.net_names if (c := capacity(board, n, limits))}
+    info = {'has_design': bool(design), 'capacity': caps, 'pins': board.net_pins, 'boxes': board.part_boxes}
+    return pickle.dumps(board), _drawing(board), _nets(board), info
 
 
 def _nets(board):
@@ -121,12 +127,16 @@ def _drawing(board):
 
 
 def check(saved, rails):
-    """rails: [{'name', 'groups', 'amps'}] คืน (Report, skipped)"""
+    """rails: [{'name', 'groups', 'amps', 'guessed'}] คืน (Report, skipped, {ชื่อเส้น: (กว้าง mm, A)})"""
     board = pickle.loads(saved)  # ข้อมูลที่เซิร์ฟเวอร์สร้างเองเท่านั้น ไม่ได้มาจากผู้ใช้
     for r in rails:
         board.group_names.update(dict.fromkeys(r['groups'], r['name']))
-    report = check_board(board, {r['name']: r['amps'] for r in rails if r['amps']}, Limits.load())
+    limits = Limits.load()
+    guessed = {r['name'] for r in rails if r['amps'] and r.get('guessed')}
+    report = check_board(board, {r['name']: r['amps'] for r in rails if r['amps']}, limits,
+                         guessed=guessed, rails=[r['name'] for r in rails])
     skipped = list(report.skipped)
     if any(r['amps'] for r in rails):
         skipped += [f'ความกว้างเส้น {r["name"]}: ยังไม่ได้กรอกกระแส' for r in rails if not r['amps']]
-    return report, skipped
+    caps = {r['name']: c for r in rails if (c := capacity(board, r['name'], limits))}
+    return report, skipped, caps

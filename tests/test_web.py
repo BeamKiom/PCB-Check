@@ -37,6 +37,7 @@ def test_upload_then_check(make_board):
     d = make_board(top=[('line', 5, 5, 15, 5, .254, '+12V'), ('line', 5, 10, 15, 10, .254, 'SDA')])
     b = upload(zipped(d)).json()
     assert b['roles'] == {'+12V': 'power', 'SDA': 'signal'} and b['roles_by'] == 'rules'
+    assert list(b['capacity']) == ['+12V'] and b['guesses'] == {}  # Gerber X2 มีชื่อเส้น: รู้ความกว้างแต่ไม่เดากระแส
     assert b['bounds'] == pytest.approx([0, 0, 20, 20], abs=.1)
     (g,) = [int(g) for g, n in b['names'].items() if n == '+12V']
     r = client.post(f'/api/boards/{b["id"]}/check', json={'rails': [{'name': '+12V', 'groups': [g], 'amps': 2}]}).json()
@@ -151,3 +152,92 @@ def test_open_outline_and_passed_checks_reach_the_page(make_board):
     (i,) = r['issues']
     assert i['rule'] == 'outline_open' and i['layer'] is None and i['boxes']
     assert any('+12V' in s for s in r['passed'])
+
+
+# ---- เดากระแส, รับได้กี่ A, ข้อแนะนำการต่อวงจร ----
+from pcb_checker.parts import LEVELS  # noqa: E402
+
+U, OX, OY = 0.254, 4000, 3000
+
+
+def _pad(px, py, net, num):
+    return f'PAD~ELLIPSE~{OX + px / U}~{OY - py / U}~8~8~11~{net}~{num}~{.5 / U}~~0~g~0~~Y'
+
+
+def _lib(ref, value, *pads):
+    texts = [f'TEXT~N~0~0~1~0~0~3~~4~{value}~M 0 0~~g', f'TEXT~P~0~0~1~0~0~3~~4~{ref}~M 0 0~~g']
+    return '#@$'.join([f'LIB~0~0~package`X`~0~~g~1', *texts, *pads])
+
+
+PADS = {('J1', '1'): (5, 5, 'VIN'), ('J1', '2'): (5, 10, 'GND'),
+        ('U2', '1'): (15, 5, 'VIN'), ('U2', '2'): (15, 10, 'GND'), ('U2', '3'): (15, 15, '+5V')}
+
+
+@pytest.fixture
+def power_supply(make_board):
+    """บอร์ดภาคจ่ายไฟเล็ก ๆ: แจ็ก DC -> 7805 เส้น VIN กว้าง 2 mm พร้อมไฟล์ต้นฉบับ EasyEDA"""
+    spots = [('pad', x, y, 2, None) for x, y, _ in PADS.values()]
+    d = make_board(top=[*spots, ('line', 5, 5, 15, 5, 2, None), ('line', 5, 10, 15, 10, 1, None)], bottom=spots,
+                   pth=[(x, y, 1) for x, y, _ in PADS.values()], outline=None)
+    shapes = [_lib(ref, value, *[_pad(x, y, net, n) for (r, n), (x, y, net) in PADS.items() if r == ref])
+              for ref, value in (('J1', 'DC-005'), ('U2', 'LM7805'))]
+    design = json.dumps({'head': {'docType': '3'}, 'shape': shapes}).encode()
+    return {'gerber': ('b.zip', zipped(d)), 'design': ('d.json', design)}
+
+
+def test_upload_returns_guess_capacity_and_advice(power_supply):
+    r = client.post('/api/boards', files=power_supply).json()
+    assert r['has_design'] and r['guesses']['VIN']['amps'] in LEVELS and r['guesses']['VIN']['source'] == 'table'
+    assert r['guesses']['GND']['amps'] == r['guesses']['VIN']['amps'] and r['guesses']['GND']['by'] == []
+    assert r['capacity']['VIN']['amps'] == pytest.approx(4.0, abs=.5) and r['capacity']['VIN']['width'] == pytest.approx(2)
+    assert {a['rule'] for a in r['advice']} == {'reg_caps'} and all(a['boxes'] for a in r['advice'])
+
+
+def test_upload_reads_kicad_pcb(power_supply):
+    kicad = '(kicad_pcb ' + ' '.join(
+        f'(footprint "x" (at {x} {-y}) (property "Reference" "{ref}") (property "Value" "{v}")'
+        f' (pad "{n}" thru_hole circle (at 0 0) (size 2 2) (layers "*.Cu") (net 1 "{net}")))'
+        for (ref, n), (x, y, net) in PADS.items() for v in [{'J1': 'DC-005', 'U2': 'LM7805'}[ref]]) + ')'
+    r = client.post('/api/boards', files={'gerber': power_supply['gerber'], 'design': ('b.kicad_pcb', kicad.encode())}).json()
+    assert r['has_design'] and 'VIN' in r['guesses']
+
+
+def test_gerber_only_has_capacity_but_no_guess(power_supply):
+    r = client.post('/api/boards', files={'gerber': power_supply['gerber']}).json()
+    assert not r['has_design'] and r['guesses'] == {} and r['advice'] == []
+    assert r['advice_skipped'] == ['การต่อวงจร: ไม่ได้แนบไฟล์โปรเจกต์']
+
+
+def _thin(make_board):
+    b = upload(zipped(make_board(top=[('line', 5, 5, 15, 5, .254, 'VIN')]))).json()
+    return b['id'], int(next(g for g, n in b['names'].items() if n == 'VIN'))
+
+
+def _check(key, group, amps, guessed):
+    return client.post(f'/api/boards/{key}/check',
+                       json={'rails': [{'name': 'VIN', 'groups': [group], 'amps': amps, 'guessed': guessed}]}).json()
+
+
+def test_guessed_issue_not_sent_to_summary(make_board, monkeypatch):
+    calls = []
+    monkeypatch.setattr('web.app.summary_lines', lambda found: (calls.append(found), ([], False))[1])
+    out = _check(*_thin(make_board), 5, True)
+    assert calls == [[]] and out['issues'][0]['text'].startswith('คาดว่า')
+    assert out['capacity']['VIN']['width'] == pytest.approx(.254, abs=.01)
+
+
+def test_user_amps_go_to_summary(make_board, monkeypatch):
+    calls = []
+    monkeypatch.setattr('web.app.summary_lines', lambda found: (calls.append(found), (['x'] * len(found), False))[1])
+    out = _check(*_thin(make_board), 5, False)
+    assert calls[0][0]['rule'] == 'power_width' and 'คาดว่า' not in out['issues'][0]['text']
+
+
+def test_narrow_spot_reaches_the_page_without_summary(make_board, monkeypatch):
+    calls = []
+    monkeypatch.setattr('web.app.summary_lines', lambda found: (calls.append(found), ([], False))[1])
+    d = make_board(top=[('line', 2, 5, 8, 5, 2, 'VIN'), ('line', 8, 5, 12, 5, .4, 'VIN'), ('line', 12, 5, 18, 5, 2, 'VIN')])
+    b = upload(zipped(d)).json()
+    group = int(next(g for g, n in b['names'].items() if n == 'VIN'))
+    out = client.post(f'/api/boards/{b["id"]}/check', json={'rails': [{'name': 'VIN', 'groups': [group]}]}).json()
+    assert calls == [[]] and [i['rule'] for i in out['issues']] == ['narrow_spot'] and out['issues'][0]['boxes']

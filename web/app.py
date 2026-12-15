@@ -2,6 +2,7 @@
 import secrets
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -10,14 +11,19 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from pcb_checker.interpret import net_roles, summary_lines
+from pcb_checker.currents import ground_guess
+from pcb_checker.interpret import guess_currents, net_roles, summary_lines
 from pcb_checker.llm_format import facts
+from pcb_checker.parts import Table
+from pcb_checker.wiring import check_wiring
 
 from . import jobs
 
 MAX_UPLOAD = 20 * 2**20
 KEEP_SECONDS, KEEP_BOARDS = 55 * 60, 40
 WORKERS = threading.BoundedSemaphore(2)  # งานหนักพร้อมกันได้ 2 งาน ที่เหลือต่อคิว
+TABLE = Table.load()
+NO_DESIGN = 'การต่อวงจร: ไม่ได้แนบไฟล์โปรเจกต์'
 
 app = FastAPI(title='PCB Checker', docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -28,6 +34,7 @@ class Rail(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     groups: list[int] = Field(min_length=1, max_length=5000)
     amps: float | None = Field(default=None, gt=0, le=100, allow_inf_nan=False)
+    guessed: bool = False  # ค่ามาจากการเดาและผู้ใช้ไม่ได้แก้
 
 
 class CheckRequest(BaseModel):
@@ -100,11 +107,23 @@ async def guard(request: Request, call_next):
 # ฟังก์ชันด้านล่างเป็น def ธรรมดา FastAPI จึงรันใน thread แยก คนอื่นใช้เว็บต่อได้ระหว่างรอ
 @app.post('/api/boards')
 def upload(gerber: UploadFile = File(), design: UploadFile | None = File(default=None)):
-    saved, drawing, nets = _run(jobs.open_board, _read(gerber), _read(design) if design else None)
+    saved, drawing, nets, info = _run(jobs.open_board, _read(gerber), _read(design) if design else None)
     roles, by_model = net_roles(nets)
-    return {'id': _save(saved), **drawing, 'roles': dict(zip([n for n, _ in nets], roles)),
+    roles = dict(zip([n for n, _ in nets], roles))
+    guesses, advice, advice_skipped = {}, [], [NO_DESIGN]
+    if info['has_design']:
+        found = guess_currents([(n, info['pins'].get(n, [])) for n in roles if roles[n] == 'power'], TABLE)
+        found |= dict.fromkeys([n for n in roles if roles[n] == 'ground'], ground_guess(found))
+        guesses = {n: asdict(g) for n, g in found.items() if g.amps is not None}
+        advice, advice_skipped = check_wiring(info['pins'], roles, TABLE, info['boxes'])
+        advice = [asdict(a) for a in advice]
+    capacity = {n: {'width': round(w, 3), 'amps': round(a, 2)} for n, (w, a) in info['capacity'].items()
+                if roles.get(n) in ('power', 'ground')}
+    return {'id': _save(saved), **drawing, 'roles': roles,
             'parts': {n: sorted({f'{r} ({v})' if v else r for r, _, v in pins})[:12] for n, pins in nets},
-            'roles_by': 'model' if nets and by_model == len(nets) else 'mixed' if by_model else 'rules'}
+            'roles_by': 'model' if nets and by_model == len(nets) else 'mixed' if by_model else 'rules',
+            'has_design': info['has_design'], 'guesses': guesses, 'capacity': capacity,
+            'advice': advice, 'advice_skipped': advice_skipped}
 
 
 @app.post('/api/boards/{key}/check')
@@ -112,13 +131,17 @@ def check(key: str, body: CheckRequest):
     names = [r.name.strip().lower() for r in body.rails]
     if len(set(names)) < len(names) or '' in names:
         raise HTTPException(400, 'ชื่อเส้นไฟต้องไม่ว่างและไม่ซ้ำกัน')
-    report, skipped = _run(jobs.check, _load(key), [{**r.model_dump(), 'name': r.name.strip()} for r in body.rails])
-    found = facts(report.issues)
+    report, skipped, caps = _run(jobs.check, _load(key), [{**r.model_dump(), 'name': r.name.strip()} for r in body.rails])
+    # ปัญหาที่อิงกระแสที่เดาและช่วงแคบผิดปกติเป็นข้อความสำเร็จรูป ไม่ส่งให้โมเดลสรุป
+    fixed = [i for i in report.issues if i.guessed or i.rule == 'narrow_spot']
+    found = facts([i for i in report.issues if not any(i is f for f in fixed)])
     lines, by_model = summary_lines(found)
     issues = [{**f, 'text': t} for f, t in zip(found, lines)]
+    issues += [{'rule': i.rule, 'net': i.net, 'layer': i.layer, 'boxes': i.boxes, 'text': i.text} for i in fixed]
     if o := report.outline_open:  # ไม่ผ่านโมเดล เพราะโมเดลเทรนมาแค่ 5 ข้อ
         issues.append({'rule': 'outline_open', 'net': None, 'layer': None, 'boxes': o.boxes, 'text': o.text})
     return {'issues': issues, 'passed': report.passed, 'skipped': skipped,
+            'capacity': {n: {'width': round(w, 3), 'amps': round(a, 2)} for n, (w, a) in caps.items()},
             'written_by': 'model' if by_model else 'rules'}
 
 
