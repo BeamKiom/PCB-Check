@@ -1,0 +1,37 @@
+{
+ "args": {
+  "keyword": "False",
+  "table": "True",
+  "model": "None",
+  "adapter": "None",
+  "name": "table-current",
+  "batch": "8",
+  "limit": "None"
+ },
+ "valid_json": 1.0,
+ "nets": 404,
+ "exact": 0.6782178217821783,
+ "within_one": 0.7079207920792079,
+ "under": 0.0625,
+ "null_precision": 0.45,
+ "null_recall": 1.0,
+ "by_on_net": 1.0,
+ "seen": {
+  "nets": 242,
+  "exact": 1.0,
+  "within_one": 1.0,
+  "under": 0.0,
+  "null_precision": 1.0,
+  "null_recall": 1.0,
+  "by_on_net": 1.0
+ },
+ "unseen": {
+  "nets": 162,
+  "exact": 0.19753086419753085,
+  "within_one": 0.2716049382716049,
+  "under": 0.30434782608695654,
+  "null_precision": 0.14655172413793102,
+  "null_recall": 1.0,
+  "by_on_net": 1.0
+ }
+}

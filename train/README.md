@@ -1,12 +1,12 @@
 # เทรนบนเครื่อง Ubuntu + RTX 3080
 
-แทน `USER@HOST` ด้วยชื่อผู้ใช้และที่อยู่ของเครื่องอาจารย์
+แทน `ubuntu2` ด้วยชื่อผู้ใช้และที่อยู่ของเครื่องอาจารย์
 
 ## 1. ส่งโค้ดจากโน้ตบุ๊ก (PowerShell ในโฟลเดอร์ Project)
 
 ```powershell
 git bundle create pcb.bundle main
-scp pcb.bundle USER@HOST:~/
+scp pcb.bundle ubuntu2:~/
 ```
 
 ## 2. ติดตั้งครั้งแรก (บน Ubuntu)
@@ -27,15 +27,25 @@ cd ~/pcb && source .venv/bin/activate
 bash train/run_all.sh qwen
 ```
 
-script จะวัดโมเดลก่อนเทรน ลองเทรน 5 ก้าว เทรนจริง วัดซ้ำ แล้วพิมพ์ตารางเทียบ
+script จะวัดโมเดลก่อนเทรน ลองเทรน 5 ก้าว เทรนจริง วัดซ้ำ แล้วพิมพ์ตารางเทียบ 2 ตาราง
+(งานชื่อเส้น/สรุปจาก `data/test.jsonl` และงานเดากระแสจาก `data/test_current.jsonl`)
+ถ้าเทรนเสร็จไปแล้ว สั่งบรรทัดเดิมซ้ำได้ จะวัดเฉพาะส่วนที่ยังไม่มีผล
+
+วัดทีละส่วนเอง:
+
+```bash
+python -m train.evaluate --table --data data/test_current.jsonl --name table-current   # ตารางอย่างเดียว ไม่ใช้ GPU
+python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/qwen/best --data data/test_current.jsonl --name qwen-after-current
+python -m train.compare keyword qwen-before qwen-after table-current qwen-before-current qwen-after-current
+```
 ออกจาก tmux โดยไม่หยุดงาน: กด `Ctrl+b` แล้ว `d` กลับเข้าไปดู: `tmux attach -t train`
 ครั้งแรกจะโหลดโมเดลจาก Hugging Face เครื่องต้องต่อเน็ต
 
 ## 4. เอาผลกลับมา (PowerShell)
 
 ```powershell
-scp -r USER@HOST:~/pcb/results .
-scp -r USER@HOST:~/pcb/out/qwen/best out/qwen
+scp -r ubuntu2:~/pcb/results .
+scp -r ubuntu2:~/pcb/out/qwen/best out/qwen
 ```
 
 ## ถ้ามีปัญหา

@@ -1,4 +1,5 @@
-"""รวมผลใน results/ เป็นตารางเดียว: python -m train.compare keyword qwen-before qwen-after"""
+"""รวมผลใน results/ เป็นตาราง: python -m train.compare keyword qwen-before qwen-after table-current qwen-after-current
+ผลงานเดากระแส (มีคีย์ exact) แยกเป็นตารางที่สอง"""
 import json
 import sys
 from pathlib import Path
@@ -18,9 +19,21 @@ def table(results):
     return '\n'.join(lines)
 
 
+def current_table(results):
+    """results: {ชื่อ: ผลจาก current_scores}"""
+    lines = ['| วิธี | ตรงขั้น | ห่าง ≤1 ขั้น | ตอบต่ำเกิน | ไม่เคยเห็น: ห่าง ≤1 ขั้น | `by` ถูก | JSON ถูก |',
+             '|---|---|---|---|---|---|---|']
+    for name, r in results.items():
+        lines.append(f'| {name} | {r["exact"]:.1%} | {r["within_one"]:.1%} | {r["under"]:.1%} '
+                     f'| {r["unseen"]["within_one"]:.1%} | {r["by_on_net"]:.0%} | {r["valid_json"]:.0%} |')
+    return '\n'.join(lines)
+
+
 def main():
     results = {n: json.loads((RESULTS / f'{n}.json').read_text(encoding='utf-8')) for n in sys.argv[1:]}
-    text = table(results)
+    nets = {n: r for n, r in results.items() if 'exact' not in r}
+    amps = {n: r for n, r in results.items() if 'exact' in r}
+    text = '\n\n'.join(t for t in (nets and table(nets), amps and current_table(amps)) if t)
     print(text)
     (RESULTS / 'compare.md').write_text(text + '\n', encoding='utf-8')
 
