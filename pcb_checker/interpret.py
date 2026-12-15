@@ -7,8 +7,11 @@ import logging
 import os
 import urllib.request
 
+from .currents import reconcile
 from .keywords import keyword_rule
-from .llm_format import BATCH, nets_messages, parse_roles, summary_is_safe, summary_messages, write_summary
+from .llm_format import (BATCH, current_messages, nets_messages, parse_currents, parse_roles, summary_is_safe,
+                         summary_messages, write_summary)
+from .parts import estimate_board
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +44,20 @@ def net_roles(nets):
         by_model += len(part) if got else 0
         roles += got or [keyword_rule(name) for name, _ in part]
     return roles, by_model
+
+
+def guess_currents(nets, table):
+    """nets: [(ชื่อ, [Pin])] คืน {ชื่อ: Guess} ถามโมเดลครั้งละ BATCH เส้น แล้วตรวจกับตารางทั้งบอร์ด"""
+    board = estimate_board(dict(nets), table)
+    out, alive = {}, True
+    for i in range(0, len(nets), BATCH):
+        part = nets[i:i + BATCH]
+        text = ask(current_messages(part, table)) if alive else None
+        alive = text is not None  # เรียกไม่ติดครั้งเดียวก็เลิก
+        got = parse_currents(text, len(part)) if text else None
+        for (name, pins), answer in zip(part, got or ['invalid'] * len(part)):
+            out[name] = reconcile(answer, pins, table, board[name])
+    return out
 
 
 def summary_lines(found):
