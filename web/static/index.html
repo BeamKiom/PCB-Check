@@ -45,9 +45,9 @@
       <span id="gerber-hint">หรือคลิกเพื่อเลือกไฟล์</span>
     </label>
     <div class="extra">
-      <label class="file" for="design">ไฟล์ PCB ของ EasyEDA (.json) <span>ไม่มีก็ได้</span></label>
-      <input type="file" id="design" accept=".json" aria-describedby="design-help">
-      <small id="design-help">Gerber จาก EasyEDA ไม่มีชื่อเส้น ใส่ไฟล์นี้แล้วระบบจะช่วยหาเส้นไฟให้</small>
+      <label class="file" for="design">ไฟล์โปรเจกต์ PCB (.json ของ EasyEDA หรือ .kicad_pcb) <span>ไม่มีก็ได้</span></label>
+      <input type="file" id="design" accept=".json,.kicad_pcb" aria-describedby="design-help">
+      <small id="design-help">ใส่ไฟล์นี้แล้วระบบจะรู้ชื่อเส้นและอุปกรณ์ จึงเดากระแสและตรวจการต่อวงจรให้ได้</small>
     </div>
     <button id="open" class="main" disabled>เปิดบอร์ด</button>
     <p class="error" id="upload-error" role="alert"></p>
@@ -70,7 +70,7 @@
       </div>
     </div>
     <ul class="key" aria-label="ความหมายของสี">
-      <li class="k-copper">ทองแดง</li><li class="k-pad">pad</li><li class="k-rail">เส้นไฟ</li><li class="k-issue">จุดที่ควรแก้</li>
+      <li class="k-copper">ทองแดง</li><li class="k-pad">pad</li><li class="k-rail">เส้นไฟ</li><li class="k-issue">จุดที่ควรแก้</li><li class="k-advice">ข้อแนะนำ</li>
     </ul>
     <div id="picked" hidden>
       <span id="picked-name"></span>
@@ -84,6 +84,18 @@
       <div id="rails"></div>
       <button id="check" class="main">ตรวจบอร์ด</button>
       <p class="error" id="check-error" role="alert"></p>
+    </section>
+    <section id="advice-box" hidden>
+      <h2>ข้อแนะนำการต่อวงจร</h2>
+      <p id="advice-note"></p>
+      <ol id="advice"></ol>
+      <div id="no-design" hidden>
+        <p>แนบไฟล์โปรเจกต์ (.json ของ EasyEDA หรือ .kicad_pcb) แล้วจะเดากระแสและตรวจการต่อวงจรให้ได้</p>
+        <ul>
+          <li>EasyEDA: เปิดหน้า PCB แล้วเลือก File → Export → EasyEDA Source (.json)</li>
+          <li>KiCad: ใช้ไฟล์ .kicad_pcb ในโฟลเดอร์โปรเจกต์ได้เลย</li>
+        </ul>
+      </div>
     </section>
     <section id="result" hidden>
       <h2 id="result-title" role="status"></h2>

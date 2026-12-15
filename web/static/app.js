@@ -12,7 +12,7 @@ const el = (tag, props = {}, ...children) => {
   return e;
 };
 
-let board, rails, layer, view, picked, issues;
+let board, rails, layer, view, picked, issues, advice;
 
 async function call(url, options) {
   let r;
@@ -83,9 +83,13 @@ function start(data) {
   board = data;
   board.groups = {};  // ชื่อเส้น -> กลุ่มทองแดง
   for (const [g, name] of Object.entries(board.names)) (board.groups[name] ??= []).push(+g);
-  rails = Object.keys(board.groups).filter(n => board.roles[n] === 'power')
-    .map(name => ({name, groups: board.groups[name], amps: '', parts: board.parts[name] || []}));
+  // เส้นไฟก่อน แล้วตามด้วยกราวด์ ช่องกระแสเติมค่าที่เดาไว้ล่วงหน้า
+  const order = {power: 0, ground: 1};
+  rails = Object.keys(board.groups).filter(n => board.roles[n] in order)
+    .sort((a, b) => order[board.roles[a]] - order[board.roles[b]])
+    .map(name => newRail(name, board.groups[name]));
   issues = [];
+  advice = null;
   picked = view = null;
   $('file-name').textContent = $('gerber').files[0].name;
   $('start').hidden = true;
@@ -97,9 +101,15 @@ function start(data) {
   setLayer(board.copper.some(c => c.layer === 'top') ? 'top' : 'bottom');
   fit();
   drawRails();
+  drawAdvice();
 }
 
 /* ---------- ภาพบอร์ด แกน y ของ Gerber ชี้ขึ้น จึงกลับด้านด้วย scale(1,-1) ---------- */
+function newRail(name, groups) {
+  const guess = board.guesses[name];
+  return {name, groups, guess, amps: guess ? String(guess.amps) : '', guessed: !!guess, parts: board.parts[name] || []};
+}
+
 function draw() {
   const svg = $('board');
   svg.replaceChildren();
@@ -239,7 +249,7 @@ $('picked-add').onclick = () => {
     if (!used.has(`ไฟ ${n}`)) name = `ไฟ ${n}`;
     n++;
   }
-  rails.push({name, groups: picked.groups, amps: '', parts: board.parts[name] || []});
+  rails.push(newRail(name, picked.groups));
   drawRails();
   stale();
   pick(picked.groups[0]);
@@ -257,11 +267,25 @@ function drawRails() {
   $('rails-note').textContent = !named
     ? 'ไฟล์นี้ไม่มีชื่อเส้น คลิกเส้นไฟบนภาพ แล้วกด "ตั้งเป็นเส้นไฟ"'
     : (board.roles_by === 'model' ? 'AI หาเส้นไฟให้แล้ว' : board.roles_by === 'mixed' ? 'AI ช่วยหาเส้นไฟบางส่วน ที่เหลือเดาจากชื่อ' : 'เดาเส้นไฟจากชื่อ')
-      + ' ตรวจดูอีกครั้งแล้วกรอกกระแส ถ้าขาดเส้นไหนให้คลิกบนภาพ';
+      + (Object.keys(board.guesses).length ? ' และเดากระแสจากอุปกรณ์ไว้ให้ แก้ได้ถ้าไม่ตรง' : ' ตรวจดูอีกครั้งแล้วกรอกกระแส')
+      + ' ถ้าขาดเส้นไหนให้คลิกบนภาพ';
   $('rails').replaceChildren(...rails.map(r => {
     const name = el('input', {value: r.name, maxLength: 60, ariaLabel: 'ชื่อเส้นไฟ', oninput: () => { r.name = name.value; stale(); }});
     const amps = el('input', {type: 'number', min: .01, max: 100, step: 'any', value: r.amps, placeholder: '0.0',
-      ariaLabel: `กระแสของ ${r.name} เป็นแอมป์`, oninput: () => { r.amps = amps.value; stale(); }});
+      className: r.guessed ? 'guess' : '', ariaLabel: `กระแสของ ${r.name} เป็นแอมป์`, oninput: () => {
+        r.amps = amps.value;
+        r.guessed = false;
+        amps.className = '';
+        back.hidden = !r.guess;
+        stale();
+      }});
+    const back = el('button', {type: 'button', className: 'link', textContent: 'ใช้ค่าที่เดา', hidden: !r.guess || r.guessed,
+      onclick: () => {
+        r.amps = String(r.guess.amps);
+        r.guessed = true;
+        drawRails();
+        stale();
+      }});
     const remove = el('button', {textContent: 'ลบ', ariaLabel: `ลบ ${r.name} ออกจากเส้นไฟ`, onclick: () => {
       rails = rails.filter(x => x !== r);
       drawRails();
@@ -269,6 +293,7 @@ function drawRails() {
       pick(undefined);
     }});
     const row = el('div', {className: 'rail-row'}, name, el('div', {className: 'amps'}, amps, el('span', {textContent: 'A'})), remove);
+    row.append(railInfo(r, back));
     if (r.parts.length) row.append(el('small', {textContent: r.parts.slice(0, 4).join(', ')}));
     row.onfocusin = () => {
       picked = {name: r.name, rail: r, groups: r.groups};
@@ -280,11 +305,50 @@ function drawRails() {
   paint();
 }
 
+function railInfo(r, back) {
+  const info = el('p', {className: 'rail-info'});
+  const cap = board.capacity[r.name.trim()];
+  if (cap) info.append(el('span', {textContent: `กว้าง ${cap.width.toFixed(2)} mm → รับได้ ~${fmt(cap.amps)} A`}));
+  const g = r.guess;
+  if (!g) {
+    if (r.amps === '') info.append(el('span', {className: 'unknown', textContent: 'ไม่รู้กระแส ใส่เองได้'}));
+  } else {
+    const from = board.roles[r.name] === 'ground' ? 'ตามเส้นไฟที่มากที่สุด'
+      : 'จาก ' + g.by.map(ref => ((board.parts[r.name] || []).find(p => p.startsWith(ref + ' (')) || ref).replace(/ \((.*)\)$/, ' $1')).join(', ');
+    info.append(el('span', {className: r.guessed ? 'guess' : 'old', textContent: `คาดว่า ~${fmt(g.amps)} A (${from})`}));
+    if (!g.sure) info.append(el('span', {className: 'unsure', textContent: '⚠ ไม่แน่ใจ'}));
+  }
+  info.append(back);
+  return info;
+}
+const fmt = a => String(+a.toFixed(a < .1 ? 2 : 1));  // 2 ไม่ใช่ 2.0, 1.45 เป็น 1.5
+
+function drawAdvice() {
+  $('advice-box').hidden = false;
+  $('no-design').hidden = board.has_design;
+  $('advice-note').textContent = !board.has_design ? '' : board.advice.length
+    ? 'ตรวจตามหลักทั่วไปจากไฟล์โปรเจกต์ ไม่ใช่ข้อผิดพลาดเสมอไป คลิกเพื่อดูตำแหน่ง'
+    : 'ไม่พบการต่อที่ผิดหลักทั่วไป';
+  $('advice').replaceChildren(...board.advice.map(a => {
+    const b = el('button', {onclick: () => showAdvice(a, b)}, el('span', {textContent: a.text}));
+    return el('li', {}, b);
+  }));
+}
+function showAdvice(a, button) {
+  for (const b of $('advice').querySelectorAll('button')) b.classList.toggle('on', b === button);
+  advice = a;
+  drawBoxes();
+  if (!a.boxes.length) return;
+  const b = a.boxes;
+  zoomTo([Math.min(...b.map(v => v[0])), Math.min(...b.map(v => v[1])), Math.max(...b.map(v => v[2])), Math.max(...b.map(v => v[3]))], 4);
+}
+
 $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $('check-error'), async () => {
   if (rails.some(r => !r.name.trim())) throw new Error('ยังมีเส้นไฟที่ไม่มีชื่อ');
   const taken = rails.find(r => r.name.trim() in board.groups && board.groups[r.name.trim()] !== r.groups);
   if (taken) throw new Error(`มีเส้นอื่นชื่อ ${taken.name} อยู่แล้ว ใช้ชื่ออื่น`);
-  const body = {rails: rails.map(r => ({name: r.name.trim(), groups: r.groups, amps: r.amps === '' ? null : +r.amps}))};
+  const body = {rails: rails.map(r => ({name: r.name.trim(), groups: r.groups, amps: r.amps === '' ? null : +r.amps,
+    guessed: r.guessed && r.amps !== ''}))};
   const bad = body.rails.find(r => r.amps !== null && !(r.amps > 0 && r.amps <= 100));
   if (bad) throw new Error(`กระแสของ ${bad.name} ต้องมากกว่า 0 และไม่เกิน 100 A`);
   const result = await call(`/api/boards/${board.id}/check`,
@@ -299,8 +363,11 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   }));
   $('passed-box').hidden = !result.passed.length;
   $('passed').replaceChildren(...result.passed.map(t => el('li', {textContent: t})));
-  $('skipped-box').hidden = !result.skipped.length;
-  $('skipped').replaceChildren(...result.skipped.map(t => el('li', {textContent: t})));
+  const skipped = [...result.skipped, ...board.advice_skipped];
+  $('skipped-box').hidden = !skipped.length;
+  $('skipped').replaceChildren(...skipped.map(t => el('li', {textContent: t})));
+  Object.assign(board.capacity, result.capacity);
+  drawRails();
   pick(undefined);
   drawBoxes();
 });
@@ -322,6 +389,9 @@ function drawBoxes(active) {
     }
     const [x1, , , y2] = i.boxes[0];
     svgEl('text', {class: 'tag', x: x1, y: -y2, dy: '-.3em', transform: 'scale(1,-1)'}, board.boxes).textContent = n + 1;
+  }
+  for (const [x1, y1, x2, y2] of advice?.boxes || []) {
+    svgEl('rect', {class: 'box advice', x: x1, y: y1, width: x2 - x1, height: y2 - y1}, board.boxes);
   }
   if (view) setView(view);
 }
