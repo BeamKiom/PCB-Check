@@ -27,6 +27,7 @@ class Limits:
     temp_rise_c: float
     min_narrow_length_mm: float  # คอเส้นที่สั้นกว่านี้ไม่เตือน เพราะระบายความร้อนเข้า pad ได้
     narrow_ratio: float          # เส้นไฟที่แคบกว่าสัดส่วนนี้ของความกว้างส่วนใหญ่ ถือว่าแคบผิดปกติ
+    wiring_off: list = field(default_factory=list)  # กฎตรวจการต่อวงจรที่ปิดไว้ เพราะเตือนผิดบ่อย
 
     @classmethod
     def load(cls, path=Path(__file__).with_name('limits.json')):

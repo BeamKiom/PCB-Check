@@ -31,6 +31,7 @@ class Design:
     pins: dict = field(default_factory=dict)     # {ชื่อเส้น: [Pin]}
     anchors: list = field(default_factory=list)  # [(x, y)] จุดกลาง pad และ via ไว้เทียบกับ Gerber
     marks: list = field(default_factory=list)    # [(x, y, layers, net)] จุดที่รู้ชื่อเส้น
+    boxes: dict = field(default_factory=dict)    # {ref: (x1, y1, x2, y2)} กรอบของ pad ทุกขา ไว้ตีกรอบอุปกรณ์
 
 
 def read_design(path):
@@ -70,6 +71,10 @@ def _shape(c, design, ref=None, value=''):
     if c[0] == 'PAD':
         at, net, layers = _mm(c[2], c[3]), c[7], LAYERS.get(c[6], ())
         design.anchors.append(at)
+        if ref:
+            w, h = float(c[4]) * UNIT / 2, float(c[5]) * UNIT / 2
+            old = design.boxes.get(ref, (at[0] - w, at[1] - h, at[0] + w, at[1] + h))
+            design.boxes[ref] = (min(old[0], at[0] - w), min(old[1], at[1] - h), max(old[2], at[0] + w), max(old[3], at[1] + h))
         if net and ref:
             design.pins.setdefault(net, []).append(Pin(ref, c[8], value))
     elif c[0] == 'VIA':
@@ -106,6 +111,7 @@ def apply_design(board, design):
                 votes.setdefault(g, Counter())[net] += 1
     board.group_names.update({g: c.most_common(1)[0][0] for g, c in votes.items()})
     board.net_pins = design.pins
+    board.part_boxes = {ref: (x1 + dx, y1 + dy, x2 + dx, y2 + dy) for ref, (x1, y1, x2, y2) in design.boxes.items()}
 
 
 def _offset(board, design):

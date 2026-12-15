@@ -36,6 +36,7 @@ class Board:
         self.copper_layers = copper_layers
         self.has_drill = has_drill
         self.net_pins = {}  # {ชื่อเส้น: [Pin]} มีเมื่อใส่ไฟล์ต้นฉบับ
+        self.part_boxes = {}  # {ref: (x1, y1, x2, y2)} มีเมื่อใส่ไฟล์ต้นฉบับ
         self._connect()
 
     def _connect(self):

@@ -10,5 +10,6 @@
   "copper_oz": 1.0,
   "temp_rise_c": 10.0,
   "min_narrow_length_mm": 1.0,
-  "narrow_ratio": 0.5
+  "narrow_ratio": 0.5,
+  "wiring_off": []
 }
