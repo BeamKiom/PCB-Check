@@ -241,3 +241,10 @@ def test_narrow_spot_reaches_the_page_without_summary(make_board, monkeypatch):
     group = int(next(g for g, n in b['names'].items() if n == 'VIN'))
     out = client.post(f'/api/boards/{b["id"]}/check', json={'rails': [{'name': 'VIN', 'groups': [group]}]}).json()
     assert calls == [[]] and [i['rule'] for i in out['issues']] == ['narrow_spot'] and out['issues'][0]['boxes']
+
+
+def test_kicad_with_bom_is_not_taken_for_easyeda(power_supply):
+    kicad = '﻿(kicad_pcb (footprint "x" (at 5 -5) (property "Reference" "J1") (property "Value" "DC-005")' \
+            ' (pad "1" thru_hole circle (at 0 0) (size 2 2) (layers "*.Cu") (net 1 "VIN"))))'
+    r = client.post('/api/boards', files={'gerber': power_supply['gerber'], 'design': ('b.kicad_pcb', kicad.encode())})
+    assert r.status_code == 200 and r.json()['has_design']

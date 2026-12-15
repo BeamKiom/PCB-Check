@@ -53,3 +53,22 @@ def test_names_gerber_from_kicad_pcb(make_board, tmp_path):
     apply_design(board, read_kicad(f))
     assert board.net_names == ['+5V', 'GND', 'VIN']
     assert board.part_boxes['U2'] == pytest.approx((9.5, 1.96, 10.5, 8.04))
+
+
+def test_matches_kicad_gerber_sample():
+    """ไฟล์ KiCad จริงคู่กับ Gerber ใน samples/kicad_old (มี footprint หมุนและอยู่ด้านล่าง)"""
+    from pathlib import Path
+    folder = Path(__file__).resolve().parent.parent / 'samples' / 'kicad_old'
+    board = read_board(folder)
+    apply_design(board, read_kicad(folder / 'chibi_2024.kicad_pcb'))
+    assert {'GND', '+5V', '+3V3'} <= set(board.net_names) and len(board.net_names) >= 100
+    bottom = [p for p in board.pieces if p.layer == 'bottom' and p.kind == 'pad']
+    assert all(board.net_of(p) for p in bottom)
+    assert len(board.part_boxes) > 50
+
+
+def test_file_with_bom_is_read(tmp_path):
+    f = tmp_path / 'bom.kicad_pcb'
+    f.write_text('﻿(kicad_pcb (footprint "x" (at 0 0) (property "Reference" "R1") (property "Value" "1k")'
+                 ' (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A"))))', encoding='utf-8')
+    assert read_kicad(f).pins == {'A': [Pin('R1', '1', '1k')]}

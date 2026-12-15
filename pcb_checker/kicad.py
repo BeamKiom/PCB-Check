@@ -54,7 +54,7 @@ def read_kicad(path):
     path = Path(path)
     if not path.exists():
         raise DesignReadError(f'ไม่พบไฟล์ {path}')
-    text = path.read_text(encoding='utf-8', errors='replace')
+    text = path.read_text(encoding='utf-8-sig', errors='replace')
     if not text.lstrip().startswith('(kicad_pcb'):
         raise DesignReadError(f'{path.name}: ไฟล์นี้ไม่ใช่ .kicad_pcb')
     try:

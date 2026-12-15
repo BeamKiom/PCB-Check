@@ -76,7 +76,7 @@ def open_board(gerber, design=None):
         path.write_bytes(gerber)
         board = read_board(path)
         if design:
-            kicad = design.lstrip()[:20].startswith(b'(kicad_pcb')  # ดูจากเนื้อไฟล์ ไม่ดูชื่อไฟล์
+            kicad = design.removeprefix(b'\xef\xbb\xbf').lstrip()[:20].startswith(b'(kicad_pcb')  # ดูจากเนื้อไฟล์ ไม่ดูชื่อไฟล์
             path = Path(tmp) / ('design.kicad_pcb' if kicad else 'design.json')
             path.write_bytes(design)
             apply_design(board, read_kicad(path) if kicad else read_design(path))
