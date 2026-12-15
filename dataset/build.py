@@ -169,10 +169,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--new-test', action='store_true', help='เขียนทับ test เดิม (ผลที่เคยวัดจะเทียบกันไม่ได้)')
     args = ap.parse_args()
-    for name, rows in build(load_boards()).items():
+    from dataset.currents import current_rows
+    from pcb_checker.parts import Table
+    boards = load_boards()
+    out = build(boards)
+    current = current_rows(boards, random.Random(SEED + 1), Table.load())
+    for name in ('train', 'val'):
+        out[name] += current[name]
+        random.Random(SEED + 2).shuffle(out[name])
+    out['test_current'] = current['test']
+    for name, rows in out.items():
         path = DATA / f'{name}.jsonl'
         text = ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
-        if name == 'test' and path.exists() and not args.new_test and path.read_text(encoding='utf-8') != text:
+        if name.startswith('test') and path.exists() and not args.new_test and path.read_text(encoding='utf-8') != text:
             raise SystemExit('test จะเปลี่ยนไปจากเดิม ถ้าตั้งใจให้ใส่ --new-test')
         path.write_text(text, encoding='utf-8', newline='\n')
         roles = Counter(x for r in rows if r['task'] == 'nets' for x in r['roles'])

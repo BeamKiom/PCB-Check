@@ -99,3 +99,7 @@ def test_terminal_block_is_not_a_current_source():
 
 def test_pin_keeps_three_argument_form():
     assert Pin('U1', '1', 'X') == Pin('U1', '1', 'X', '')
+
+
+def test_relay_contacts_are_not_coil_current():
+    assert estimate([Pin('K1', '3', 'SRD-05VDC-SL-C'), Pin('J2', '2', 'KF301-3P')], T) is None

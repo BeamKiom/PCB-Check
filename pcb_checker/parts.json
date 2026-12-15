@@ -87,7 +87,7 @@
      "pins": {"supply": ["9", "COM"]}, "needs": [], "source": "TI ULN2003A datasheet (500 mA ต่อช่อง ใช้ค่ารวมทั้งตัว 2.5 A)"},
     {"family": "Relay SRD", "kind": "load", "amps": 0.1, "pattern": "SRD-\\d\\dVDC.*|RELAY.*",
      "names": ["SRD-05VDC-SL-C", "SRD-12VDC-SL-C"], "test_only": ["SRD-24VDC-SL-C"],
-     "pins": {}, "needs": [], "source": "Songle SRD datasheet (คอยล์ 5V 71 mA, 12V 30 mA)"},
+     "pins": {"supply": ["1", "2", "COIL", "COIL1", "COIL2", "A1", "A2"], "contact": ["3", "4", "5", "COM", "NO", "NC"]}, "needs": [], "source": "Songle SRD datasheet (คอยล์ 5V 71 mA, 12V 30 mA)"},
     {"family": "Servo", "kind": "load", "amps": 3, "pattern": "(SG90|MG90S?|MG996R?|SERVO.*)",
      "names": ["SG90", "MG996R", "Servo"], "test_only": ["MG90S"],
      "pins": {"supply": ["2", "V+", "VCC", "+"]}, "needs": [], "source": "TowerPro SG90 (~0.7 A ตอนกักตัว), MG996R (~2.5 A) ใช้ค่าสูง"},
