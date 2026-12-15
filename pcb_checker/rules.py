@@ -26,6 +26,7 @@ class Limits:
     copper_oz: float
     temp_rise_c: float
     min_narrow_length_mm: float  # คอเส้นที่สั้นกว่านี้ไม่เตือน เพราะระบายความร้อนเข้า pad ได้
+    narrow_ratio: float          # เส้นไฟที่แคบกว่าสัดส่วนนี้ของความกว้างส่วนใหญ่ ถือว่าแคบผิดปกติ
 
     @classmethod
     def load(cls, path=Path(__file__).with_name('limits.json')):
@@ -41,6 +42,7 @@ class Issue:
     required: float
     boxes: list     # [(x1, y1, x2, y2)] จุดที่ต้องตีกรอบ
     text: str
+    guessed: bool = False  # อิงกระแสที่เดา ไม่ใช่ที่ผู้ใช้กรอก
 
 
 @dataclass
@@ -63,14 +65,32 @@ def required_width(amps, limits):
     return area / (1.378 * limits.copper_oz) * MIL
 
 
-def check_board(board, currents, limits):
-    """currents: {ชื่อเส้น: กระแสเป็นแอมป์}"""
+def max_current(width, limits):
+    """กลับสูตร required_width: ลายกว้างเท่านี้ (mm) รับได้กี่ A"""
+    area = width / MIL * 1.378 * limits.copper_oz
+    return 0.048 * limits.temp_rise_c ** 0.44 * area ** 0.725
+
+
+def _traces(board, net):
+    return [p for p in board.pieces if p.kind == 'trace' and (board.net_of(p) or '').lower() == net.lower()]
+
+
+def capacity(board, net, limits):
+    """(ความกว้างแคบสุด mm, A ที่รับได้) จาก trace ที่ยาวพอ หรือ None ถ้าไม่มี"""
+    long = [p.width for p in _traces(board, net) if p.center.length >= limits.min_narrow_length_mm]
+    return (min(long), max_current(min(long), limits)) if long else None
+
+
+def check_board(board, currents, limits, guessed=frozenset(), rails=()):
+    """currents: {ชื่อเส้น: กระแสเป็นแอมป์} guessed: เส้นที่กระแสมาจากการเดา
+    rails: เส้นไฟและกราวด์ที่ใช้ตรวจช่วงแคบผิดปกติ"""
     report = Report()
     if board.copper_layers > 2:
         report.skipped.append('ทองแดงชั้นใน: รองรับแค่บอร์ด 1-2 ชั้น')
     if not board.has_drill:
         report.skipped.append('ระยะถึงรูและวงทองแดงรอบรู: ไม่พบไฟล์เจาะรู')
-    _power_width(board, currents, limits, report)
+    _power_width(board, currents, limits, report, set(guessed))
+    _narrow_spot(board, rails, limits, report)
     _hole_gap(board, limits, report)
     _copper_gap(board, limits, report)
     _edge_gap(board, limits, report)
@@ -89,10 +109,30 @@ def _name(net):
     return net or 'ไม่ทราบชื่อ'
 
 
-def _power_width(board, currents, limits, report):
+def _narrow_parts(here, thin, need, limits):
+    """ช่วงของ trace ที่แคบกว่า need จริง ๆ และยาวพอ คืน ([ช่วง], ความกว้างแคบสุด) หรือ None
+    เหลือเฉพาะทองแดงที่กว้างพอ (หด-ขยาย) เส้นเล็กที่ฝังในแผ่นหรือลายกว้างจึงไม่นับว่าแคบ"""
+    r = need * 0.49
+    wide = unary_union([p.shape for p in here]).buffer(-r).buffer(r * 1.02)
+    pads = unary_union([p.shape for p in here if p.kind == 'pad'])
+    narrow = unary_union([p.center for p in thin]).difference(wide).difference(pads)
+    if narrow.is_empty:
+        return None
+    parts = [narrow.intersection(blob) for blob in shapely.get_parts(narrow.buffer(0.01))]
+    parts = [s for s in parts if s.length >= limits.min_narrow_length_mm]
+    if not parts:
+        return None
+    bad = unary_union(parts)
+    # buffer เผื่อเส้นเฉียงที่ปัดเศษไม่ตรงกัน
+    return parts, min(p.width for p in thin if p.center.buffer(0.01).intersection(bad).length > 0.05)
+
+
+def _power_width(board, currents, limits, report, guessed):
     if not currents:
         report.skipped.append('ความกว้างเส้นไฟเลี้ยง: ยังไม่ได้ระบุกระแส')
     for net, amps in currents.items():
+        guess = net in guessed
+        pre, at = ('คาดว่า ', f'~{amps:g} A') if guess else ('', f'{amps:g} A')
         mine = [p for p in board.pieces if (board.net_of(p) or '').lower() == net.lower()]
         if not mine:
             report.skipped.append(f'ความกว้างเส้น {net}: ไม่พบเส้นชื่อนี้ในบอร์ด')
@@ -103,27 +143,47 @@ def _power_width(board, currents, limits, report):
             thin = [p for p in here if p.kind == 'trace' and p.width < need]
             if not thin:
                 continue
-            # เหลือเฉพาะทองแดงที่กว้างพอ (หด-ขยาย) เส้นเล็กที่ฝังในแผ่นกว้างจึงไม่นับว่าแคบ
-            r = need * 0.49
-            wide = unary_union([p.shape for p in here]).buffer(-r).buffer(r * 1.02)
-            pads = unary_union([p.shape for p in here if p.kind == 'pad'])
-            narrow = unary_union([p.center for p in thin]).difference(wide).difference(pads)
-            if narrow.is_empty:
+            found = _narrow_parts(here, thin, need, limits)
+            if not found:
                 continue
-            parts = [narrow.intersection(blob) for blob in shapely.get_parts(narrow.buffer(0.01))]
-            parts = [s for s in parts if s.length >= limits.min_narrow_length_mm]
-            if not parts:
-                continue
-            bad = unary_union(parts)
-            width = min(p.width for p in thin if p.center.buffer(0.01).intersection(bad).length > 0.05)  # buffer เผื่อเส้นเฉียงที่ปัดเศษไม่ตรงกัน
+            parts, width = found
             report.issues.append(Issue(
                 'power_width', net, layer, width, need, [_box(s) for s in parts],
-                f'{net} {LAYER_TH[layer]} กว้าง {width:.2f} mm ควร ≥ {need:.2f} mm ที่ {amps:g} A'))
+                f'{pre}{net} {LAYER_TH[layer]} กว้าง {width:.2f} mm ควร ≥ {need:.2f} mm ที่ {at}', guess))
         if len(report.issues) == before:
             width = min((p.width for p in mine if p.kind == 'trace'), default=0)
             # เส้นเล็กที่ฝังในแผ่นทองแดงผ่านได้ แต่ความกว้างของมันไม่ใช่ความกว้างจริง จึงไม่แสดง
             shown = f'แคบสุด {width:.2f} mm' if width >= need else 'ทองแดงกว้างพอตลอดเส้น'
-            report.passed.append(f'เส้นไฟ {net}: {shown} ต้องการ {need:.2f} mm ที่ {amps:g} A')
+            report.passed.append(f'{pre}เส้นไฟ {net}: {shown} ต้องการ {need:.2f} mm ที่ {at}')
+
+
+def _weighted_median(pairs):
+    """pairs: [(ค่า, น้ำหนัก)]"""
+    pairs, half, run = sorted(pairs), sum(w for _, w in pairs) / 2, 0
+    for value, weight in pairs:
+        run += weight
+        if run >= half:
+            return value
+    return pairs[-1][0]
+
+
+def _narrow_spot(board, rails, limits, report):
+    for net in rails:
+        mine = [p for p in board.pieces if (board.net_of(p) or '').lower() == net.lower()]
+        for layer in ('top', 'bottom'):
+            here = [p for p in mine if p.layer == layer]
+            traces = [p for p in here if p.kind == 'trace']
+            if not traces:
+                continue
+            main = _weighted_median([(p.width, p.center.length) for p in traces])
+            thin = [p for p in traces if p.width < limits.narrow_ratio * main]
+            found = thin and _narrow_parts(here, thin, limits.narrow_ratio * main, limits)
+            if not found:
+                continue
+            parts, w = found
+            report.issues.append(Issue(
+                'narrow_spot', board.net_of(here[0]), layer, w, main, [_box(s) for s in parts],
+                f'{board.net_of(here[0])} {LAYER_TH[layer]} มีช่วงแคบ {w:.2f} mm ขณะที่ส่วนใหญ่กว้าง {main:.2f} mm'))
 
 
 def _hole_limit(hole, limits):

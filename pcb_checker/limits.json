@@ -1,13 +1,14 @@
 {
-  "copper_gap_mm": 0.10,
-  "via_hole_gap_mm": 0.20,
+  "copper_gap_mm": 0.1,
+  "via_hole_gap_mm": 0.2,
   "pth_hole_gap_mm": 0.28,
-  "npth_hole_gap_mm": 0.20,
-  "edge_gap_mm": 0.20,
+  "npth_hole_gap_mm": 0.2,
+  "edge_gap_mm": 0.2,
   "pth_ring_mm": 0.18,
   "via_ring_mm": 0.05,
-  "via_max_drill_mm": 0.50,
+  "via_max_drill_mm": 0.5,
   "copper_oz": 1.0,
   "temp_rise_c": 10.0,
-  "min_narrow_length_mm": 1.0
+  "min_narrow_length_mm": 1.0,
+  "narrow_ratio": 0.5
 }
