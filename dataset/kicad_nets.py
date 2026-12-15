@@ -1,25 +1,5 @@
 """ดึงเส้นและขาอุปกรณ์จากไฟล์ .kicad_pcb"""
-import re
-
-TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([()])|([^\s()"]+)')
-
-
-def parse(text):
-    """แปลง s-expression เป็น list ซ้อนกัน"""
-    stack = [[]]
-    for m in TOKEN.finditer(text):
-        if m[2] == '(':
-            stack.append([])
-        elif m[2] == ')':
-            done = stack.pop()
-            stack[-1].append(done)
-        else:
-            stack[-1].append(m[1].replace('\\"', '"') if m[1] is not None else m[3])
-    return stack[0][0]
-
-
-def _get(node, key):
-    return next((c for c in node if isinstance(c, list) and c and c[0] == key), None)
+from pcb_checker.kicad import _get, parse
 
 
 def board_nets(text):
