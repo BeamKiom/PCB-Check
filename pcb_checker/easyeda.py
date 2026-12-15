@@ -23,6 +23,7 @@ class Pin:
     ref: str      # เช่น U1
     number: str
     value: str    # เบอร์อุปกรณ์หรือค่า
+    func: str = ''  # ชื่อขา เช่น VO มีเฉพาะไฟล์ที่บอกไว้ (KiCad)
 
 
 @dataclass
