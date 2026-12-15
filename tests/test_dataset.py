@@ -130,3 +130,52 @@ def test_dataset_files_have_no_leak_between_splits():
             assert all(r['source'] != 'synthetic' for r in rows if r['task'] == 'nets')
     for a, b in (('train', 'test'), ('train', 'val'), ('val', 'test')):
         assert not owners[a] & owners[b] and not users[a] & users[b]
+
+
+# ---- งาน current ----
+from pcb_checker.easyeda import Pin  # noqa: E402
+from pcb_checker.llm_format import (MAX_PINS, current_answer, current_line, current_messages,  # noqa: E402
+                                    parse_currents, visible_pins)
+from pcb_checker.parts import Estimate, Table  # noqa: E402
+
+T = Table.load()
+
+
+def test_visible_pins_put_sources_first():
+    pins = [Pin(f'R{i}', '1', '10k') for i in range(9)] + [Pin('J1', '1', 'DC-005')]
+    shown = visible_pins(pins, T)
+    assert shown[0].ref == 'J1' and len(shown) == MAX_PINS
+
+
+def test_visible_pins_non_passive_before_passive():
+    pins = [Pin('R1', '1', '10k'), Pin('U7', '3', 'TL072'), Pin('U2', '1', 'L298N'), Pin('U3', '3', 'LM7805')]
+    assert [p.ref for p in visible_pins(pins, T)] == ['U3', 'U2', 'U7', 'R1']
+
+
+def test_current_line_shows_pin_name():
+    assert 'U2.3 VO(LM7805)' in current_line(1, 'VCC', [Pin('U2', '3', 'LM7805', 'VO')], T)
+    assert current_line(2, None, [Pin('U2', '3', 'LM7805')], T) == '2. ไม่ทราบชื่อ: U2.3(LM7805)'
+
+
+def test_current_messages_system_lists_levels():
+    system = current_messages([('VCC', [Pin('U2', '3', 'LM7805')])], T)[0]['content']
+    assert all(str(x) in system for x in ('0.1', '0.3', '0.5', '10')) and 'null' in system
+
+
+def test_current_answer_roundtrip():
+    text = current_answer([Estimate(2, ('U2',)), None])
+    assert parse_currents(text, 2) == [{'amps': 2, 'by': ('U2',)}, None]
+
+
+@pytest.mark.parametrize('text', ['{"1": {"amps": 1.5, "by": []}}', '{"1": {"amps": 2}}', 'ไม่รู้',
+                                  '{"1": {"amps": 2, "by": ["U1"]}, "2": null}', '{"1": {"amps": 2, "by": []}}'])
+def test_parse_currents_rejects(text):
+    assert parse_currents(text, 1) is None
+
+
+def test_parse_currents_strips_think():
+    assert parse_currents('<think>x</think>{"1": {"amps": null}}', 1) == [None]
+
+
+def test_old_task_format_unchanged():
+    assert nets_messages([('VCC', [('U1', '1', 'X')])])[1]['content'] == '1. VCC: U1.1(X)'

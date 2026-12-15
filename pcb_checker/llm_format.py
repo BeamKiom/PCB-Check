@@ -109,3 +109,74 @@ def summary_is_safe(text, found):
         if not all(x in numbers for x in need) or set(numbers) - {*need, str(f['count'])}:
             return False
     return True
+
+
+# ---- งานที่ 3: เดากระแสของเส้นไฟ ----
+CURRENT_SYSTEM = (
+    'คุณประเมินกระแสสูงสุดของเส้นไฟบน PCB จากอุปกรณ์ที่ต่ออยู่\n'
+    'ตอบเป็นขั้นใดขั้นหนึ่ง: 0.1, 0.3, 0.5, 1, 2, 3, 5, 10 (แอมป์) ไม่แน่ใจให้เลือกขั้นที่สูงกว่า\n'
+    'by คือ ref ของอุปกรณ์ที่ใช้ตัดสิน ต้องเป็นอุปกรณ์ที่อยู่ในบรรทัดของเส้นนั้น\n'
+    'ถ้าดูไม่ออกให้ตอบ {"amps": null}\n'
+    'ตอบเป็น JSON บรรทัดเดียว เช่น {"1": {"amps": 2, "by": ["U2"]}, "2": {"amps": null}} ห้ามมีข้อความอื่น')
+
+
+def _pin(p):
+    from .easyeda import Pin
+    return p if isinstance(p, Pin) else Pin(*p)
+
+
+def visible_pins(pins, table):
+    """ขาที่แสดงให้โมเดลเห็น: ต้นทางไฟก่อน ตามด้วยอุปกรณ์ในตาราง อุปกรณ์อื่น แล้วจึง R/C"""
+    def rank(p):
+        part = table.match(p.value)
+        if part and part.kind in ('source', 'regulator'):
+            return 0
+        if part:
+            return 1
+        return 3 if PASSIVE.match(p.ref) else 2
+    return sorted((_pin(p) for p in pins), key=rank)[:MAX_PINS]
+
+
+def current_line(number, name, pins, table):
+    shown = visible_pins(pins, table)
+    text = ', '.join(f'{p.ref}.{p.number}{" " + p.func if p.func else ""}' + (f'({p.value[:24]})' if p.value and p.value != '~' else '')
+                     for p in shown)
+    more = f' และอีก {len(pins) - len(shown)} ขา' if len(pins) > len(shown) else ''
+    return f'{number}. {name or "ไม่ทราบชื่อ"}: {text}{more}'
+
+
+def current_messages(nets, table):
+    """nets: [(ชื่อ, pins)] ไม่เกิน BATCH เส้น"""
+    body = '\n'.join(current_line(i, name, pins, table) for i, (name, pins) in enumerate(nets, 1))
+    return [{'role': 'system', 'content': CURRENT_SYSTEM}, {'role': 'user', 'content': body}]
+
+
+def current_answer(guesses):
+    return json.dumps({str(i): {'amps': g.amps, 'by': list(g.by)} if g else {'amps': None}
+                       for i, g in enumerate(guesses, 1)}, ensure_ascii=False)
+
+
+def parse_currents(text, count):
+    """คืน [{'amps', 'by'} หรือ None] ครบ count ข้อ หรือ None ถ้าตอบผิดรูปแบบ"""
+    from .parts import LEVELS
+    text = re.sub(r'<think>.*?</think>', '', text or '', flags=re.S)
+    start = text.find('{')
+    try:
+        got = json.JSONDecoder().raw_decode(text[start:])[0] if start >= 0 else None
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(got, dict) or set(got) != {str(i) for i in range(1, count + 1)}:
+        return None
+    out = []
+    for i in range(1, count + 1):
+        item = got[str(i)]
+        if item is None or (isinstance(item, dict) and item.get('amps', 0) is None):
+            out.append(None)
+            continue
+        if not isinstance(item, dict) or item.get('amps') not in LEVELS or isinstance(item.get('amps'), bool):
+            return None
+        by = item.get('by')
+        if not isinstance(by, list) or not by or not all(isinstance(b, str) and b for b in by):
+            return None
+        out.append({'amps': item['amps'], 'by': tuple(by)})
+    return out
