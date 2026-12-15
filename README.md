@@ -62,7 +62,7 @@ Gerber ที่ไม่มีชื่อเส้น ให้ตั้งช
 
 ```text
 python -m dataset.build               สร้าง data/train, val, test ใหม่ (test ถูกล็อกไว้)
-python -m dataset.build --new-test    สร้าง data/test_current.jsonl ของงานเดากระแสใหม่ด้วย
+python -m dataset.build --new-test    ยอมให้เขียนไฟล์ test ใหม่ (รวม data/test_current.jsonl) ผลที่เคยวัดอาจเทียบกันไม่ได้
 python -m train.evaluate --keyword    วัดผลกฎจับคำบน test
 python -m train.evaluate --model Qwen/Qwen3-1.7B --name before    วัดโมเดลก่อนเทรน (ต้องมี GPU)
 python -m train.evaluate --table --data data/test_current.jsonl --name table-current    ตัวเทียบ "ตารางอย่างเดียว" ของงานเดากระแส
