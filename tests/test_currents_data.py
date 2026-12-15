@@ -62,3 +62,14 @@ def test_real_boards_do_not_cross_splits(built):
 def test_some_rows_keep_pin_names(built):
     funcs = [any(p[3] for pins in r['pins'] for p in pins) for r in built['current']['train'] if r['source'] != 'synthetic']
     assert 0 < sum(funcs) < len(funcs)
+
+
+def test_label_falls_back_when_hidden_pins_are_unknown():
+    from dataset.currents import label
+    from pcb_checker.easyeda import Pin
+    from pcb_checker.parts import Table
+    t = Table.load()
+    pins = [Pin('USB1', 'A4', 'USB-C 16P'), Pin('U1', '2', 'ESP32-WROOM-32')] + \
+           [Pin(f'U{i}', '1', 'TL072') for i in range(10, 20)]
+    assert label(pins, t).amps == 3
+    assert label(pins[:2], t).amps == 0.5

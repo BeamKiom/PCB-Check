@@ -115,6 +115,8 @@ def summary_is_safe(text, found):
 CURRENT_SYSTEM = (
     'คุณประเมินกระแสสูงสุดของเส้นไฟบน PCB จากอุปกรณ์ที่ต่ออยู่\n'
     'ตอบเป็นขั้นใดขั้นหนึ่ง: 0.1, 0.3, 0.5, 1, 2, 3, 5, 10 (แอมป์) ไม่แน่ใจให้เลือกขั้นที่สูงกว่า\n'
+    'ถ้ามีแหล่งจ่ายและรู้จักอุปกรณ์ปลายทางครบทุกตัว ใช้ผลรวมของปลายทาง แต่ไม่เกินที่แหล่งจ่ายทนได้\n'
+    'ถ้ามีชิปหรือขั้วต่อที่ไม่รู้จัก ใช้ค่าที่แหล่งจ่ายทนได้\n'
     'by คือ ref ของอุปกรณ์ที่ใช้ตัดสิน ต้องเป็นอุปกรณ์ที่อยู่ในบรรทัดของเส้นนั้น\n'
     'ถ้าดูไม่ออกให้ตอบ {"amps": null}\n'
     'ตอบเป็น JSON บรรทัดเดียว เช่น {"1": {"amps": 2, "by": ["U2"]}, "2": {"amps": null}} ห้ามมีข้อความอื่น')
@@ -126,14 +128,16 @@ def _pin(p):
 
 
 def visible_pins(pins, table):
-    """ขาที่แสดงให้โมเดลเห็น: ต้นทางไฟก่อน ตามด้วยอุปกรณ์ในตาราง อุปกรณ์อื่น แล้วจึง R/C"""
+    """ขาที่แสดงให้โมเดลเห็น: ต้นทางไฟก่อน ตามด้วยอุปกรณ์ในตาราง อุปกรณ์อื่น (รวมขั้วต่อ) แล้วจึง R/C"""
+    from .parts import PASS_THROUGH
+
     def rank(p):
         part = table.match(p.value)
         if part and part.kind in ('source', 'regulator'):
             return 0
         if part:
             return 1
-        return 3 if PASSIVE.match(p.ref) else 2
+        return 3 if PASS_THROUGH.match(p.ref) else 2
     return sorted((_pin(p) for p in pins), key=rank)[:MAX_PINS]
 
 

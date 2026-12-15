@@ -10,7 +10,7 @@ from dataset.build import SEED, group_boards, labelled, split_groups
 from dataset.synth import make_board
 from pcb_checker.easyeda import Pin
 from pcb_checker.llm_format import BATCH, current_answer, current_messages, visible_pins
-from pcb_checker.parts import Table, estimate
+from pcb_checker.parts import PASS_THROUGH, Table, estimate
 
 SYNTH = {'train': 600, 'val': 60, 'test': 120}
 NULL_SHARE = .2
@@ -63,8 +63,18 @@ def _nets_of(split, real, table, rng):
             pins = _rename(pins, table, hidden, rng, pool) if pool else pins
             shown = visible_pins(pins, table)
             unseen = any(table.match(p.value) and hidden.match(p.value) is None for p in shown)
-            out.append((i, src, name, pins, shown, estimate(shown, table), unseen))
+            out.append((i, src, name, pins, shown, label(pins, table, shown), unseen))
     return out
+
+
+
+def label(pins, table, shown=None):
+    """เฉลยของเส้นจากขาที่โมเดลเห็น ถ้าขาที่ซ่อนอยู่มีอุปกรณ์ที่ไม่รู้จัก ถือว่ารู้โหลดไม่ครบ"""
+    shown = visible_pins(pins, table) if shown is None else shown
+    seen = {(p.ref, p.number) for p in shown}
+    hidden = [p for p in pins if (p.ref, p.number) not in seen]
+    complete = not any(table.match(p.value) is None and not PASS_THROUGH.match(p.ref) for p in hidden)
+    return estimate(shown, table, complete=complete)
 
 
 def _keep_share(nets, rng):

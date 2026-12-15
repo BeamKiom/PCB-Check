@@ -179,3 +179,14 @@ def test_parse_currents_strips_think():
 
 def test_old_task_format_unchanged():
     assert nets_messages([('VCC', [('U1', '1', 'X')])])[1]['content'] == '1. VCC: U1.1(X)'
+
+
+def test_visible_pins_show_unknown_connector_before_passives():
+    """ขั้วต่อที่ไม่อยู่ในตารางทำให้ไม่รู้โหลด จึงต้องให้โมเดลเห็นก่อน R/C"""
+    pins = [Pin('R1', '1', '10k'), Pin('C1', '1', '1uF'), Pin('J2', '1', 'KF301-2P')]
+    assert visible_pins(pins, T)[0].ref == 'J2'
+
+
+def test_current_prompt_states_mixed_rule():
+    from pcb_checker.llm_format import CURRENT_SYSTEM
+    assert 'ผลรวม' in CURRENT_SYSTEM and 'ไม่รู้จัก' in CURRENT_SYSTEM

@@ -50,7 +50,8 @@
   - `Table.load(path=..., hide_test_only=False) -> Table`; `Table.match(value: str) -> Part | None`
   - `Estimate` dataclass: `amps: float, by: tuple[str, ...]`
   - `pin_role(part: Part, pin: Pin) -> str | None` ดูชื่อขา (`func`) ก่อน แล้วจึงเลขขา
-  - `estimate(pins: list[Pin], table: Table) -> Estimate | None` กติกาตาม spec 4.1
+  - `estimate(pins: list[Pin], table: Table, complete=True, reg_load=None) -> Estimate | None` กติกาแบบผสมตาม spec 4.1
+  - `estimate_board(nets: dict[str, list[Pin]], table) -> dict[str, Estimate | None]` ตามกระแสข้าม regulator (Task 5 ใช้ใน reconcile)
 
 - [ ] **Step 1: เขียนตาราง** อย่างน้อยครอบคลุมรายการใน spec 4.2 ทุกตัว (78xx, 79xx, AMS1117, LM1117, LM317, LM2596/XL2596, MP1584, XL4015, USB-A/B/C/micro, DC jack, KF301/WJ2EDG/XH terminal, 18650/LiPo/JST, XT60, fuse, L298N, DRV8825, DRV8833, A4988, TB6612, ULN2003, SRD relay, LED, WS2812, ESP32 devkit, Arduino Nano, RPi Pico, servo, polar cap)
   ทุกตระกูลต้องมี `source` (URL datasheet) และ `amps` ปัดขึ้นเมื่อไม่แน่ใจ ตระกูลที่มีหลายชื่อให้ใส่ชื่อ 1–2 ชื่อใน `test_only` (เช่น `MC7805`, `L7805CV` ของตระกูล 78xx; `LM1117` ของ AMS1117)
@@ -159,7 +160,7 @@ def test_old_task_format_unchanged():
     `unseen[i]` = เส้นนั้นมีชื่อรุ่นจาก `test_only`
 
 **กติกา:**
-- เฉลย = `estimate(visible_pins(pins), table)` ใช้ตารางเต็ม จากขาที่โมเดลเห็นเท่านั้น
+- เฉลย = `label(pins, table)` = `estimate(visible_pins(pins), table, complete=...)` ใช้ตารางเต็ม จากขาที่โมเดลเห็นเท่านั้น (complete=False เมื่อขาที่ซ่อนมีอุปกรณ์ไม่รู้จัก) — Ruling 15 ธ.ค.: กติกาแบบผสม ดู spec 4.1
 - เฉพาะเส้นที่ `labelled()` ติดว่า `power` และเส้น power ของ `make_board`
 - บอร์ดจริงแบ่ง train/val/test ด้วย `split_groups` ชุดเดิม จึงไม่มีบอร์ดข้ามชุด
 - บอร์ดจริงครึ่งหนึ่งของแถวลบ `func` ออก ให้โมเดลชินกับไฟล์ที่ไม่มีชื่อขา (แบบ EasyEDA)

@@ -1,7 +1,7 @@
 import pytest
 
 from pcb_checker.easyeda import Pin
-from pcb_checker.parts import LEVELS, Estimate, Table, estimate, pin_role, round_up
+from pcb_checker.parts import LEVELS, Estimate, Table, estimate, estimate_board, pin_role, round_up
 from dataset.synth import make_board
 
 T = Table.load()
@@ -66,7 +66,8 @@ def test_pin_name_wins_over_number():
 
 
 def test_several_sources_take_max():
-    pins = [Pin('J1', '1', 'DC-005'), Pin('BT1', '1', '18650'), Pin('U2', '1', 'LM7805')]
+    """มีชิปที่ไม่รู้จัก (U5) จึงใช้ค่าที่แหล่งจ่ายทนได้ และเลือกตัวที่สูงสุด"""
+    pins = [Pin('J1', '1', 'DC-005'), Pin('BT1', '1', '18650'), Pin('U2', '1', 'LM7805'), Pin('U5', '1', 'STM32F103C8T6')]
     assert estimate(pins, T).amps == max(round_up(T.match('DC-005').amps), round_up(T.match('18650').amps))
 
 
@@ -129,3 +130,64 @@ def test_drv8833_tssop_is_weaker_than_htssop():
     drv = T.match('DRV8833PW')
     assert drv.amps_for('DRV8833PW') == 1
     assert drv.amps_for('DRV8833PWP') == 3
+
+
+# กติกาแบบผสม: รู้จักโหลดครบ ใช้ผลรวมโหลด (ไม่เกินแหล่งจ่าย) มีตัวที่ไม่รู้จัก ใช้ค่าที่แหล่งจ่ายทนได้
+USB = Pin('USB1', 'A4', 'USB-C 16P')
+
+
+def test_known_loads_cap_the_source():
+    pins = [USB, Pin('U1', '2', 'ESP32-WROOM-32'), Pin('C1', '1', '10uF')]
+    assert estimate(pins, T) == Estimate(0.5, ('U1',))
+
+
+def test_loads_above_source_use_source():
+    pins = [Pin('J1', '1', 'DC-005'), Pin('U3', '4', 'L298N')]
+    assert estimate(pins, T) == Estimate(3, ('J1',))
+
+
+def test_unknown_chip_falls_back_to_source():
+    pins = [USB, Pin('U1', '2', 'ESP32-WROOM-32'), Pin('U2', '1', 'STM32F103C8T6')]
+    assert estimate(pins, T) == Estimate(3, ('USB1',))
+
+
+def test_connector_not_in_table_counts_as_unknown_load():
+    """ขั้วต่ออาจส่งไฟออกนอกบอร์ด ไม่รู้ว่ากินเท่าไหร่"""
+    pins = [USB, Pin('U1', '2', 'ESP32-WROOM-32'), Pin('J2', '1', 'KF301-2P')]
+    assert estimate(pins, T) == Estimate(3, ('USB1',))
+
+
+def test_passives_and_transistors_are_not_unknown():
+    pins = [USB, Pin('U1', '2', 'ESP32-WROOM-32'), Pin('Q1', '3', 'S8050'), Pin('D1', '1', 'SS34'),
+            Pin('R1', '1', '10k'), Pin('LED1', '1', 'LED')]
+    assert estimate(pins, T).amps == 0.5
+
+
+def test_hidden_pins_fall_back_to_source():
+    pins = [USB, Pin('U1', '2', 'ESP32-WROOM-32')]
+    assert estimate(pins, T, complete=False) == Estimate(3, ('USB1',))
+
+
+VBUS = [USB, Pin('U2', '3', 'AMS1117-3.3'), Pin('C1', '1', '10uF')]
+V33 = [Pin('U2', '2', 'AMS1117-3.3'), Pin('U1', '2', 'ESP32-WROOM-32'), Pin('C2', '1', '10uF')]
+
+
+def test_board_follows_regulator_to_its_load():
+    """USB-C -> AMS1117 -> ESP32: ทั้งสองเส้นได้ 0.5 A ไม่ใช่ 3 A กับ 1 A"""
+    got = estimate_board({'VBUS': VBUS, '3V3': V33}, T)
+    assert got['3V3'] == Estimate(0.5, ('U1',))
+    assert got['VBUS'] == Estimate(0.5, ('U2',))
+
+
+def test_board_regulator_with_unknown_load_uses_its_rating():
+    v33 = V33 + [Pin('U5', '1', 'STM32F103C8T6')]
+    got = estimate_board({'VBUS': VBUS, '3V3': v33}, T)
+    assert got['3V3'] == Estimate(1, ('U2',))
+    assert got['VBUS'] == Estimate(1, ('U2',))
+
+
+def test_board_follows_a_chain_of_regulators():
+    vin = [Pin('J1', '1', 'DC-005'), Pin('U3', '1', 'LM2596S-5.0')]
+    v5 = [Pin('U3', '2', 'LM2596S-5.0'), Pin('U2', '3', 'AMS1117-3.3'), Pin('L1', '1', '33uH')]
+    got = estimate_board({'VIN': vin, '5V': v5, '3V3': V33}, T)
+    assert got['VIN'].amps == got['5V'].amps == got['3V3'].amps == 0.5

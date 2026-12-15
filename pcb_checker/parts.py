@@ -82,12 +82,20 @@ def pin_role(part, pin):
     return None
 
 
-def estimate(pins, table):
-    """กระแสของเส้นจากขาที่เห็น: ต้นทางใช้ค่าสูงสุด ไม่มีต้นทางใช้ผลรวมปลายทาง ไม่รู้จักเลยคืน None"""
-    sources, sinks = {}, {}
+# ref ที่ไม่ทำให้ "ไม่รู้ว่าโหลดกินเท่าไหร่": อุปกรณ์พาสซีฟ ไดโอด ทรานซิสเตอร์ สวิตช์ จุดทดสอบ
+PASS_THROUGH = re.compile(r'^(R|C|L|D|FB|TP|H|Q|SW|S|F|Y|X|LED|BZ)\d', re.I)
+
+
+def _tally(pins, table, reg_load=None):
+    """แยกขาเป็นแหล่งจ่าย ปลายทางที่รู้กระแส และบอกว่ามีอุปกรณ์ที่ไม่รู้จักไหม
+    reg_load: {ref ตัวควบคุมแรงดัน: กระแสที่ด้านออกใช้จริง} ใช้แทนพิกัดของตัวควบคุมตอนนับเป็นปลายทาง"""
+    sources, sinks, unknown = {}, {}, False
     for pin in pins:
         part = table.match(pin.value)
-        if part is None or part.kind == 'polar_cap':
+        if part is None:
+            unknown |= not PASS_THROUGH.match(pin.ref)
+            continue
+        if part.kind == 'polar_cap':
             continue
         role = pin_role(part, pin)
         amps = part.amps_for(pin.value)
@@ -95,14 +103,56 @@ def estimate(pins, table):
             if role == 'out':
                 sources[pin.ref] = amps
             elif role == 'in':
-                sinks[pin.ref] = amps
+                sinks[pin.ref] = (reg_load or {}).get(pin.ref, amps)
         elif part.kind == 'source':
             if role == 'out' or not part.pins:
                 sources[pin.ref] = amps
         elif not part.pins or role == 'supply':
             sinks[pin.ref] = amps
+    return sources, sinks, unknown
+
+
+def estimate(pins, table, complete=True, reg_load=None):
+    """กระแสของเส้นจากขาที่เห็น (กติกาแบบผสม)
+    มีแหล่งจ่าย: ถ้ารู้จักปลายทางครบ ใช้ผลรวมปลายทางแต่ไม่เกินแหล่งจ่าย ไม่ครบใช้แหล่งจ่ายตัวสูงสุด
+    ไม่มีแหล่งจ่าย: ใช้ผลรวมปลายทาง ไม่รู้จักอะไรเลยคืน None
+    complete=False หมายถึงมีขาที่โมเดลมองไม่เห็นซึ่งไม่ใช่พาสซีฟ ถือว่ามีตัวที่ไม่รู้จัก"""
+    sources, sinks, unknown = _tally(pins, table, reg_load)
     if sources:
-        return Estimate(round_up(max(sources.values())), tuple(sorted(sources)))
+        top = max(sources.values())
+        if sinks and not unknown and complete and sum(sinks.values()) < top:
+            return Estimate(round_up(sum(sinks.values())), tuple(sorted(sinks)))
+        return Estimate(round_up(top), tuple(sorted(sources)))
     if sinks:
         return Estimate(round_up(sum(sinks.values())), tuple(sorted(sinks)))
     return None
+
+
+def _known_load(pins, table, reg_load):
+    """กระแสที่โหลดบนเส้นนี้ใช้จริง ถ้ารู้จักครบทุกตัว ไม่ครบคืน None"""
+    _, sinks, unknown = _tally(pins, table, reg_load)
+    return None if unknown or not sinks else sum(sinks.values())
+
+
+def estimate_board(nets, table, rounds=6):
+    """ประเมินทั้งบอร์ด ตามกระแสข้ามตัวควบคุมแรงดัน: กระแสที่ขาเข้าเท่ากับที่ด้านออกใช้จริง
+    (ตัวแบบสวิตชิ่งจริง ๆ กินด้านเข้าน้อยกว่า ใช้ค่าด้านออกไว้ก่อนเพื่อความปลอดภัย)
+    nets: {ชื่อเส้น: [Pin]} คืน {ชื่อเส้น: Estimate หรือ None}"""
+    out_net = {}
+    for name, pins in nets.items():
+        for pin in pins:
+            part = table.match(pin.value)
+            if part and part.kind == 'regulator' and pin_role(part, pin) == 'out':
+                out_net[pin.ref] = name
+    reg_load = {}
+    for _ in range(rounds):
+        new = {}
+        for ref, name in out_net.items():
+            load = _known_load(nets[name], table, reg_load)
+            if load is not None:
+                part = next(table.match(p.value) for p in nets[name] if p.ref == ref)
+                new[ref] = min(load, part.amps_for(next(p.value for p in nets[name] if p.ref == ref)))
+        if new == reg_load:
+            break
+        reg_load = new
+    return {name: estimate(pins, table, reg_load=reg_load) for name, pins in nets.items()}
