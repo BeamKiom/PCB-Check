@@ -13,7 +13,8 @@ from pathlib import Path
 
 from dataset.labels import keyword_rule
 from pcb_checker.easyeda import Pin
-from pcb_checker.llm_format import ROLES, current_answer, parse_currents, parse_roles, summary_is_safe
+from pcb_checker.circuits import CircuitTable
+from pcb_checker.llm_format import ROLES, circuit_answer, current_answer, parse_circuits, parse_currents, parse_roles, summary_is_safe
 from pcb_checker.parts import LEVELS, Table, estimate
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,8 +90,34 @@ def current_scores(rows, answers):
     return out
 
 
+def _circuit_part(items):
+    """items: [(want, got)] got = 'invalid' เมื่อคำตอบทั้งข้อผิดรูปแบบ"""
+    return {'items': len(items), 'accuracy': sum(g != 'invalid' and g == w for w, g in items) / max(1, len(items))}
+
+
+def circuit_scores(rows, answers):
+    """answers: [ต่อข้อ: [(kind, name) หรือ None ต่อ IC] หรือ None ถ้าทั้งข้อผิดรูปแบบ]"""
+    items = []
+    for row, got in zip(rows, answers):
+        kinds = [g[0] if g else None for g in got] if got else ['invalid'] * len(row['want'])
+        items += list(zip(row['want'], kinds, row['seen']))
+    said_null = [w for w, g, _ in items if g is None]
+    want_null = [g for w, g, _ in items if w is None]
+    return {'valid_json': sum(a is not None for a in answers) / max(1, len(rows)),
+            **_circuit_part([(w, g) for w, g, _ in items]),
+            'null_precision': sum(w is None for w in said_null) / max(1, len(said_null)),
+            'null_recall': sum(g is None for g in want_null) / max(1, len(want_null)),
+            'seen': _circuit_part([(w, g) for w, g, s in items if s]),
+            'unseen': _circuit_part([(w, g) for w, g, s in items if not s])}
+
+
 def table_answers(rows):
-    """ตัวเทียบ: ตารางที่ซ่อนรุ่น test_only ดูขาชุดเดียวกับที่โมเดลเห็น"""
+    """ตัวเทียบ: ตารางที่ซ่อนรุ่น test_only ดูขาชุดเดียวกับที่โมเดลเห็น
+    งาน circuit: ตารางวงจร (circuits.json) ที่ซ่อนรุ่น test_only ตอบหมวดเฉพาะรุ่นที่รู้จัก ที่เหลือ null"""
+    if rows and rows[0].get('task') == 'circuit':
+        circuits = CircuitTable.load(hide_test_only=True)
+        return [circuit_answer([(e['kind'], e['name']) if (e := circuits.match(v)) else None for v in r['values']])
+                for r in rows]
     table = Table.load(hide_test_only=True)
     return [current_answer([estimate([Pin(*q) for q in pins], table) for pins in r['pins']]) for r in rows]
 
@@ -131,6 +158,13 @@ def show_current(r):
         print(f'  {title}: {v["nets"]} เส้น  ตรงขั้น {v["exact"]:.1%}  ห่าง ≤1 ขั้น {v["within_one"]:.1%}')
 
 
+def show_circuit(r):
+    print(f'\nบอกหมวดวงจร: {r["items"]} IC  ถูก {r["accuracy"]:.1%}  JSON ถูกรูปแบบ {r["valid_json"]:.0%}')
+    print(f'  ตอบ null: precision {r["null_precision"]:.0%}  recall {r["null_recall"]:.0%}')
+    for k, title in (('seen', 'รุ่นที่เคยเห็น'), ('unseen', 'รุ่นที่ไม่เคยเห็น')):
+        print(f'  {title}: {r[k]["items"]} IC  ถูก {r[k]["accuracy"]:.1%}')
+
+
 def show(result):
     for v, title in (('named', 'ชื่อเส้นจริง'), ('auto', 'ชื่ออัตโนมัติ/ไม่มีชื่อ')):
         r = result[v]
@@ -156,12 +190,16 @@ def main():
     if args.keyword + args.table + bool(args.model) != 1:
         ap.error('เลือก --keyword, --table หรือ --model อย่างใดอย่างหนึ่ง')
     rows = load(args.data)[:args.limit]
-    current = bool(rows) and rows[0]['task'] == 'current'
+    task = rows[0]['task'] if rows else 'nets'
+    current = task in ('current', 'circuit')
     if current == args.keyword or (args.table and not current):
-        ap.error('--keyword ใช้กับ test.jsonl, --table ใช้กับ test_current.jsonl')
+        ap.error('--keyword ใช้กับ test.jsonl, --table ใช้กับ test_current.jsonl หรือ test_circuit.jsonl')
     texts = (keyword_answers(rows) if args.keyword else table_answers(rows) if args.table
              else model_answers(rows, args.model, args.adapter, args.batch))
-    if current:
+    if task == 'circuit':
+        result = circuit_scores(rows, [parse_circuits(t, len(r['want'])) for r, t in zip(rows, texts)])
+        show_circuit(result)
+    elif current:
         result = current_scores(rows, [parse_currents(t, len(r['want'])) for r, t in zip(rows, texts)])
         show_current(result)
     else:
@@ -169,7 +207,7 @@ def main():
         if args.keyword:
             result['summary_safe'] = None  # กฎจับคำไม่ได้ทำงานสรุป
         show(result)
-    name = args.name or ('keyword' if args.keyword else 'table-current' if args.table else 'model')
+    name = args.name or ('keyword' if args.keyword else f'table-{task}' if args.table else 'model')
     out = ROOT / 'results' / f'{name}.json'
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps({'args': {k: str(v) for k, v in vars(args).items() if k != 'data'}, **result,

@@ -1,0 +1,24 @@
+{
+ "args": {
+  "keyword": "False",
+  "table": "True",
+  "model": "None",
+  "adapter": "None",
+  "name": "table-circuit",
+  "batch": "8",
+  "limit": "None"
+ },
+ "valid_json": 1.0,
+ "items": 716,
+ "accuracy": 0.3407821229050279,
+ "null_precision": 0.19316239316239317,
+ "null_recall": 1.0,
+ "seen": {
+  "items": 422,
+  "accuracy": 0.48578199052132703
+ },
+ "unseen": {
+  "items": 294,
+  "accuracy": 0.1326530612244898
+ }
+}

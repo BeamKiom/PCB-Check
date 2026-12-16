@@ -68,3 +68,35 @@ def test_current_table_lists_each_method():
                        [[{'amps': 1, 'by': ('U1',)}]])
     text = current_table({'table-current': r})
     assert '| table-current | 100.0% |' in text and 'ห่าง ≤1 ขั้น' in text
+
+
+def _crow(want, seen, values=None):
+    return {'task': 'circuit', 'want': want, 'seen': seen, 'refs': [f'U{i}' for i in range(len(want))],
+            'values': values or ['X'] * len(want)}
+
+
+def test_circuit_scores_counts():
+    from train.evaluate import circuit_scores
+    rows = [_crow(['timer', None, 'mcu'], [True, True, False]), _crow(['opamp'], [False])]
+    answers = [[('timer', 'a'), ('mcu', 'b'), None], None]
+    r = circuit_scores(rows, answers)
+    assert r['items'] == 4 and r['valid_json'] == .5
+    assert r['accuracy'] == .25
+    assert r['null_precision'] == 0 and r['null_recall'] == 0
+    assert r['seen'] == {'items': 2, 'accuracy': .5} and r['unseen'] == {'items': 2, 'accuracy': 0}
+
+
+def test_circuit_table_baseline_hides_test_only():
+    from pcb_checker.llm_format import parse_circuits
+    from train.evaluate import table_answers
+    rows = [_crow(['timer', 'timer', 'opamp'], [True, False, True], ['NE555', 'TLC555', 'TL072'])]
+    got = parse_circuits(table_answers(rows)[0], 3)
+    assert got[0][0] == 'timer' and got[1] is None and got[2] is None
+
+
+def test_circuit_table_lists_each_method():
+    from train.compare import circuit_table
+    r = {'items': 4, 'valid_json': 1, 'accuracy': .5, 'null_precision': 1, 'null_recall': .5,
+         'seen': {'items': 2, 'accuracy': 1}, 'unseen': {'items': 2, 'accuracy': 0}}
+    text = circuit_table({'a': r, 'b': r})
+    assert '| a |' in text and '| b |' in text and '50.0%' in text

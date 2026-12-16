@@ -1,5 +1,5 @@
 """รวมผลใน results/ เป็นตาราง: python -m train.compare keyword qwen-before qwen-after table-current qwen-after-current
-ผลงานเดากระแส (มีคีย์ exact) แยกเป็นตารางที่สอง"""
+ผลงานเดากระแส (มีคีย์ exact) เป็นตารางที่สอง งานบอกหมวดวงจร (มีคีย์ items) เป็นตารางที่สาม"""
 import json
 import sys
 from pathlib import Path
@@ -29,11 +29,22 @@ def current_table(results):
     return '\n'.join(lines)
 
 
+def circuit_table(results):
+    """results: {ชื่อ: ผลจาก circuit_scores}"""
+    lines = ['| วิธี | หมวดถูก | เคยเห็น: ถูก | ไม่เคยเห็น: ถูก | ตอบ "ไม่รู้" ถูก (precision) | หา "ไม่รู้" เจอ (recall) | JSON ถูก |',
+             '|---|---|---|---|---|---|---|']
+    for name, r in results.items():
+        lines.append(f'| {name} | {r["accuracy"]:.1%} | {r["seen"]["accuracy"]:.1%} | {r["unseen"]["accuracy"]:.1%} '
+                     f'| {r["null_precision"]:.0%} | {r["null_recall"]:.0%} | {r["valid_json"]:.0%} |')
+    return '\n'.join(lines)
+
+
 def main():
     results = {n: json.loads((RESULTS / f'{n}.json').read_text(encoding='utf-8')) for n in sys.argv[1:]}
-    nets = {n: r for n, r in results.items() if 'exact' not in r}
+    nets = {n: r for n, r in results.items() if 'exact' not in r and 'items' not in r}
     amps = {n: r for n, r in results.items() if 'exact' in r}
-    text = '\n\n'.join(t for t in (nets and table(nets), amps and current_table(amps)) if t)
+    kinds = {n: r for n, r in results.items() if 'items' in r}
+    text = '\n\n'.join(t for t in (nets and table(nets), amps and current_table(amps), kinds and circuit_table(kinds)) if t)
     print(text)
     (RESULTS / 'compare.md').write_text(text + '\n', encoding='utf-8')
 

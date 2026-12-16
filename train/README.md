@@ -27,8 +27,9 @@ cd ~/pcb && source .venv/bin/activate
 bash train/run_all.sh qwen
 ```
 
-script จะวัดโมเดลก่อนเทรน ลองเทรน 5 ก้าว เทรนจริง วัดซ้ำ แล้วพิมพ์ตารางเทียบ 2 ตาราง
-(งานชื่อเส้น/สรุปจาก `data/test.jsonl` และงานเดากระแสจาก `data/test_current.jsonl`)
+script จะวัดโมเดลก่อนเทรน ลองเทรน 5 ก้าว เทรนจริง วัดซ้ำ แล้วพิมพ์ตารางเทียบ 3 ตาราง
+(งานชื่อเส้น/สรุปจาก `data/test.jsonl`, งานเดากระแสจาก `data/test_current.jsonl`
+และงานบอกหมวดวงจรจาก `data/test_circuit.jsonl`)
 ถ้าเทรนเสร็จไปแล้ว สั่งบรรทัดเดิมซ้ำได้ จะวัดเฉพาะส่วนที่ยังไม่มีผล
 
 วัดทีละส่วนเอง:
@@ -36,7 +37,10 @@ script จะวัดโมเดลก่อนเทรน ลองเทร
 ```bash
 python -m train.evaluate --table --data data/test_current.jsonl --name table-current   # ตารางอย่างเดียว ไม่ใช้ GPU
 python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/qwen/best --data data/test_current.jsonl --name qwen-after-current
-python -m train.compare keyword qwen-before qwen-after table-current qwen-before-current qwen-after-current
+python -m train.evaluate --table --data data/test_circuit.jsonl --name table-circuit   # ตารางวงจรอย่างเดียว
+python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/qwen/best --data data/test_circuit.jsonl --name qwen-after-circuit
+python -m train.compare keyword qwen-before qwen-after table-current qwen-before-current qwen-after-current \
+  table-circuit qwen-before-circuit qwen-after-circuit
 ```
 ออกจาก tmux โดยไม่หยุดงาน: กด `Ctrl+b` แล้ว `d` กลับเข้าไปดู: `tmux attach -t train`
 ครั้งแรกจะโหลดโมเดลจาก Hugging Face เครื่องต้องต่อเน็ต
