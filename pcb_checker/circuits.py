@@ -51,7 +51,8 @@ class CircuitTable:
         text = _clean(value)
         if not text:
             return None
-        for candidate in (text, *text.split()):
+        # 'AMS1117 3.3' ลองแบบต่อด้วยขีดก่อน แล้วค่อยแยกเป็นคำ
+        for candidate in dict.fromkeys((text, text.replace(' ', '-'), *text.split())):
             if self.hide and self._hidden and candidate.startswith(self._hidden):
                 return None
             for entry, rx in self._re:
@@ -148,7 +149,8 @@ def _compare(value, net, tol, fix_of):
 
 # ---------- สูตรแต่ละแบบ คืน (Calc | None, ref ที่ใช้, note) ----------
 def _fixed(entry, b, nets, value, tol):
-    m = re.search(entry['params']['vout'], _clean(value))
+    text = _clean(value)
+    m = re.search(entry['params']['vout'], text) or re.search(entry['params']['vout'], text.replace(' ', '-'))
     if not m or 'out' not in nets:
         return None, (), 'ไม่รู้ขาออกหรือแรงดันของรุ่นนี้'
     v = float(m[1]) * (-1 if entry['params'].get('negative') else 1)
@@ -208,6 +210,8 @@ def _555(entry, b, nets, value, tol):
             return None, (), 'หา Ra (VCC–DIS), Rb (DIS–THR) หรือ C (THR–GND) ไม่ครบ', name
         if None in (va, vb, c):
             return None, (), next(t for t in (ta, tb, tc) if t.startswith('อ่าน')), name
+        if not (va + 2 * vb > 0 and c > 0):
+            return None, (), 'ค่า R หรือ C เป็นศูนย์ คำนวณความถี่ไม่ได้', name
         f = 1.44 / ((va + 2 * vb) * c)
         duty = (va + vb) / (va + 2 * vb)
         return Calc(f'Ra {ta}, Rb {tb}, C {tc} → ≈ {fmt(f, "Hz")}, duty ≈ {duty:.0%}', f, 'Hz'), (ra[0], rb[0], cap[0]), '', name
@@ -219,6 +223,8 @@ def _555(entry, b, nets, value, tol):
             return None, (), 'หา R (VCC–THR) หรือ C (THR–GND) ไม่ครบ', name
         if None in (v, c):
             return None, (), next(x for x in (t, tc) if x.startswith('อ่าน')), name
+        if not (v > 0 and c > 0):
+            return None, (), 'ค่า R หรือ C เป็นศูนย์ คำนวณช่วงเวลาไม่ได้', name
         width = 1.1 * v * c
         return Calc(f'R {t}, C {tc} → ช่วงเวลา ≈ {fmt(width, "s")}', width, 's'), (r[0], cap[0]), '', name
     return None, (), 'ต่อขาแบบที่ไม่ใช่ astable หรือ monostable มาตรฐาน', entry['name']
@@ -281,13 +287,18 @@ def find_circuits(net_pins, roles, table, tolerance=.05):
     return sorted(out, key=lambda f: (re.sub(r'\d+', '', f.ref), int(re.sub(r'\D', '', f.ref) or 0)))
 
 
+def is_indicator_led(f):
+    """LED ดวงจากตาราง (ไม่ใช่ IC ขับ LED ที่โมเดลเดาเป็นหมวด led)"""
+    return f.kind == 'led' and f.by == 'table'
+
+
 def board_line(found):
     if not found:
         return 'ไม่พบวงจรที่รู้จักบนบอร์ดนี้'
-    leds = [f for f in found if f.kind == 'led']
+    leds = [f for f in found if is_indicator_led(f)]
     items = []
     for f in found:
-        if f.kind == 'led':
+        if is_indicator_led(f):
             continue
         extra = f' {fmt(f.calc.value, "V")}' if f.calc and f.calc.unit == 'V' else ''
         items.append(f'{f.name}{extra} ({f.ref} {f.value})')

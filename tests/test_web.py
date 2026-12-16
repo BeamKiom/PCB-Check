@@ -267,3 +267,13 @@ def test_upload_without_design_has_no_circuits(power_supply):
 def test_upload_placement_counts(power_supply):
     r = client.post('/api/boards', files=power_supply).json()
     assert isinstance(r['placement_ok'], int)
+
+
+def test_circuit_check_failure_does_not_break_upload(power_supply, monkeypatch):
+    def boom(*a, **k):
+        raise ZeroDivisionError
+    monkeypatch.setattr('web.app.find_circuits', boom)
+    r = client.post('/api/boards', files=power_supply)
+    assert r.status_code == 200
+    j = r.json()
+    assert j['circuits'] == [] and j['guesses'] and any('วงจร' in s for s in j['advice_skipped'])

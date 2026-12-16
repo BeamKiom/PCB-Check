@@ -1,4 +1,5 @@
 """เว็บตรวจ PCB: python -m web"""
+import logging
 import secrets
 import threading
 import time
@@ -11,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from pcb_checker.circuits import CircuitTable, board_line, find_circuits
+from pcb_checker.circuits import CircuitTable, board_line, find_circuits, is_indicator_led
 from pcb_checker.currents import ground_guess
 from pcb_checker.interpret import guess_circuits, guess_currents, net_roles, summary_lines
 from pcb_checker.llm_format import facts, ic_items
@@ -28,6 +29,7 @@ WORKERS = threading.BoundedSemaphore(2)  # งานหนักพร้อม�
 TABLE = Table.load()
 CIRCUITS = CircuitTable.load()
 NO_DESIGN = 'การต่อวงจร: ไม่ได้แนบไฟล์โปรเจกต์'
+CIRCUIT_FAILED = 'ชื่อวงจรและระยะวาง: ตรวจไม่สำเร็จในบอร์ดนี้'
 
 app = FastAPI(title='PCB Checker', docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -120,7 +122,11 @@ def upload(gerber: UploadFile = File(), design: UploadFile | None = File(default
         found |= dict.fromkeys([n for n in roles if roles[n] == 'ground'], ground_guess(found))
         guesses = {n: asdict(g) for n, g in found.items() if g.amps is not None}
         advice, advice_skipped = check_wiring(info['pins'], roles, TABLE, info['boxes'])
-        circuits, line, placement_ok, place_skipped, place = _circuits(info, roles)
+        try:
+            circuits, line, placement_ok, place_skipped, place = _circuits(info, roles)
+        except Exception:  # ตัวตรวจวงจรพลาดเองต้องไม่ทำให้ทั้งหน้าใช้ไม่ได้
+            logging.exception('circuit check failed')
+            circuits, line, placement_ok, place_skipped, place = [], '', 0, [CIRCUIT_FAILED], []
         advice = [asdict(a) for a in advice + place]
         advice_skipped += place_skipped
     else:
@@ -140,7 +146,7 @@ def _circuits(info, roles):
     limits = Limits.load()
     pins, boxes = info['pins'], info['boxes']
     found = find_circuits(pins, roles, CIRCUITS, limits.volt_tolerance) + guess_circuits(ic_items(pins, roles), CIRCUITS)
-    found.sort(key=lambda f: (f.by != 'table', f.kind == 'led', f.ref))
+    found.sort(key=lambda f: (f.by != 'table', is_indicator_led(f), f.ref))
     place, ok, skipped = check_placement(pins, roles, CIRCUITS, limits.place_good_mm, limits.place_ok_mm,
                                          limits.place_switch_mm)
     out = [{**asdict(f), 'boxes': [boxes[r] for r in (f.ref, *f.parts) if r in boxes]} for f in found]

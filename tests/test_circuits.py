@@ -138,3 +138,33 @@ def test_led_pin_numbers_reversed():
     nets, roles = board(('LED6', 'ORH-G35A', {'1': 'LA', '2': 'GND'}), ('R12', '2.4K', {'1': 'LA', '2': '3V3'}))
     f = found(nets, roles, 'LED6')
     assert f.calc.value == pytest.approx(1.3 / 2400)
+
+
+def test_ne555_zero_cap_gives_note_not_crash():
+    nets, roles = board(('U3', 'NE555', {'1': 'GND', '2': 'THR', '6': 'THR', '7': 'DIS', '8': '+5V'}),
+                        ('R1', '1k', {'1': '+5V', '2': 'DIS'}), ('R2', '7.5k', {'1': 'DIS', '2': 'THR'}),
+                        ('C3', '0uF', {'1': 'THR', '2': 'GND'}))
+    f = found(nets, roles, 'U3')
+    assert f.calc is None and f.note
+
+
+def test_ne555_monostable_zero_r_gives_note_not_crash():
+    nets, roles = board(('U3', 'NE555', {'1': 'GND', '2': 'TRIG', '6': 'TD', '7': 'TD', '8': '+5V'}),
+                        ('R1', '0R', {'1': '+5V', '2': 'TD'}), ('C1', '10uF', {'1': 'TD', '2': 'GND'}))
+    f = found(nets, roles, 'U3')
+    assert f.calc is None and f.note
+
+
+def test_model_led_driver_is_not_counted_as_indicator_led():
+    from pcb_checker.circuits import Found
+    leds = [Found('D1', 'LED', 'led', 'ไฟแสดงสถานะ LED', by='table'),
+            Found('U5', 'MAX7219', 'led', 'วงจรขับ LED', by='model')]
+    line = board_line(leds)
+    assert 'LED 1 ดวง' in line and 'U5 MAX7219' in line
+
+
+def test_fixed_ams1117_with_space_is_not_adjustable():
+    nets, roles = board(('U1', 'AMS1117 3.3', {'1': 'GND', '2': '+3V3', '3': '+5V'}))
+    f = found(nets, roles, 'U1')
+    assert f.name == 'ภาคจ่ายไฟแบบเชิงเส้น'
+    assert f.calc.value == pytest.approx(3.3)

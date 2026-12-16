@@ -58,7 +58,7 @@ python -m train.compare keyword qwen-before qwen-after table-current qwen-before
 | `qwen4` | `qwen3` + ชื่ออัตโนมัติอีก 4 รอบ | 93.0% | 87.6% | 88.6% | 88.2% |
 
 เลือก `qwen3` ทำเป็น `pcb-qwen3-1.7b-v2-q8_0.gguf` (sha256 `c58b22d8…`) สัดส่วนข้อมูลอยู่ใน `dataset/build.py`
-(`CURRENT_REPEAT`, `CIRCUIT_SHARE`, `AUTO_REPEAT` ตอนเทรน `qwen3` ใช้ `AUTO_REPEAT = 0`)
+(`CURRENT_REPEAT = 2`, `CIRCUIT_SHARE = .5`, `AUTO_REPEAT = 0`) `data/train.jsonl` ใน repo คือชุดที่เทรน `qwen3` ตรงทุกไบต์
 
 ## 4. เอาผลกลับมา (PowerShell)
 

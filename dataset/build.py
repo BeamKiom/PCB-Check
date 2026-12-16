@@ -21,7 +21,7 @@ SEED = 2026
 CURRENT_REPEAT = 2
 CIRCUIT_SHARE = .5
 # รอบ 3 เส้นไม่มีชื่อยังตก จึงเพิ่มตัวอย่างชื่ออัตโนมัติจากบอร์ดจริงของ train อีก AUTO_REPEAT รอบ (rng แยก test ไม่เปลี่ยน)
-AUTO_REPEAT = 4
+AUTO_REPEAT = 0  # โมเดลที่ใช้จริง (qwen3) เทรนด้วย 0 รอบ qwen4 ลอง 4 แล้วไม่ดีขึ้น
 
 
 def load_boards():

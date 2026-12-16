@@ -26,7 +26,7 @@
      "source": "AMS1117 datasheet: SOT-223 ขา 1 GND/ADJ, 2 OUT (และแท็บ), 3 IN ตรงกับ TI LM1117 แรงดันออกตามชื่อรุ่น",
      "ref": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8122/AMS11173.3SOT223.pdf"},
     {"family": "AMS1117 ADJ", "kind": "power_linear", "name": "ภาคจ่ายไฟแบบเชิงเส้นปรับได้",
-     "pattern": "AMS1117(-?ADJ)?", "formula": "lm317",
+     "pattern": "AMS1117-?ADJ", "formula": "lm317",
      "params": {"vref": 1.25}, "pins": {"adj": ["1", "ADJ", "GND/ADJ", "ADJ/GND"], "out": ["2", "4", "VOUT", "OUT", "VO"], "in": ["3", "VIN", "IN", "VI"]},
      "names": ["AMS1117-ADJ"], "test_only": [],
      "source": "AMS1117 datasheet: แรงดันอ้างอิงระหว่าง OUT กับ ADJ 1.25 V (1.225–1.275 V) Vout = 1.25 × (1 + R2/R1)",
