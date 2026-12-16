@@ -9,8 +9,9 @@ import urllib.request
 
 from .currents import reconcile
 from .keywords import keyword_rule
-from .llm_format import (BATCH, current_messages, nets_messages, parse_currents, parse_roles, summary_is_safe,
-                         summary_messages, write_summary)
+from .circuits import Found
+from .llm_format import (BATCH, circuit_messages, current_messages, nets_messages, parse_circuits, parse_currents,
+                         parse_roles, summary_is_safe, summary_messages, write_summary)
 from .parts import estimate_board
 
 log = logging.getLogger(__name__)
@@ -66,3 +67,19 @@ def summary_lines(found):
     ok = bool(text) and summary_is_safe(text, found)
     lines = (text if ok else write_summary(found)).strip().splitlines()
     return [s.split('. ', 1)[1] for s in lines if s.strip()] if found else [], ok
+
+
+def guess_circuits(items, table):
+    """items: จาก ic_items คืน [Found] ของ IC ที่ตารางไม่รู้จัก ตามที่โมเดลตอบ (ไม่คำนวณสูตร)
+    IC ที่ตารางรู้จักไม่ถามเลย จึงไม่มีทางที่โมเดลจะขัดกับตาราง หมวด other ไม่แสดงเพราะไม่ได้บอกอะไร"""
+    unknown = [item for item in items if not table.match(item[1])]
+    out, alive = [], True
+    for i in range(0, len(unknown), BATCH):
+        part = unknown[i:i + BATCH]
+        text = ask(circuit_messages(part)) if alive else None
+        alive = text is not None  # เรียกไม่ติดครั้งเดียวก็เลิก
+        got = parse_circuits(text, len(part)) if text else None
+        for (ref, value, _), label in zip(part, got or []):
+            if label and label[0] != 'other':
+                out.append(Found(ref, value, label[0], label[1], by='model'))
+    return out

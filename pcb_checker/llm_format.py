@@ -184,3 +184,83 @@ def parse_currents(text, count):
             return None
         out.append({'amps': item['amps'], 'by': tuple(by)})
     return out
+
+
+# ---- งานที่ 4: บอกหมวดวงจรของ IC ----
+KINDS = ('power_linear', 'power_buck', 'power_boost', 'rectifier', 'charger', 'timer', 'motor', 'mcu', 'opamp',
+         'sensor', 'comm', 'led', 'other')
+CIRCUIT_SYSTEM = (
+    'คุณบอกว่า IC แต่ละตัวบน PCB ทำหน้าที่เป็นวงจรอะไร จากชื่อรุ่นและสิ่งที่ต่อกับแต่ละขา\n'
+    'หมวด: power_linear (regulator แบบเชิงเส้น), power_buck (step-down), power_boost (step-up), rectifier (เรียงกระแส), '
+    'charger (ชาร์จแบต), timer (555 และวงจรตั้งเวลา/กำเนิดความถี่), motor (ขับมอเตอร์), mcu (ไมโครคอนโทรลเลอร์), '
+    'opamp (ออปแอมป์/คอมพาเรเตอร์), sensor (เซนเซอร์), comm (สื่อสาร เช่น USB-UART, RS485, CAN), led (ขับ LED), other (อื่น ๆ)\n'
+    'name คือชื่อวงจรภาษาไทยสั้น ๆ ถ้าไม่แน่ใจให้ตอบ {"kind": null}\n'
+    'ตอบเป็น JSON บรรทัดเดียว เช่น {"1": {"kind": "timer", "name": "วงจรกำเนิดความถี่ 555"}, "2": {"kind": null}} ห้ามมีข้อความอื่น')
+CIRCUIT_PINS = 8      # ขาต่อ IC ที่แสดง
+CIRCUIT_NEAR = 3      # อุปกรณ์ต่อขาที่แสดง
+IC_REF = re.compile(r'^(U|IC)\d', re.I)
+GROUND_NAME = re.compile(r'^(GND|AGND|DGND|PGND|SGND|VSS|0V|GNDA|GNDD)\b', re.I)
+
+
+def _natural(text):
+    return [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', text)]
+
+
+def ic_items(net_pins, roles):
+    """[(ref, value, [(Pin, ชื่อเส้น หรือ 'GND', [Pin อื่นบนเส้น])])] ของ IC ทุกตัว เรียงตาม ref"""
+    by_ref = {}
+    for net, pins in net_pins.items():
+        ground = roles.get(net) == 'ground' or bool(GROUND_NAME.match(net or ''))
+        for p in pins:
+            if IC_REF.match(p.ref):
+                others = [q for q in pins if q.ref != p.ref]
+                by_ref.setdefault(p.ref, []).append((p, 'GND' if ground else net, [] if ground else others))
+    return [(ref, pins[0][0].value, sorted(pins, key=lambda x: _natural(x[0].number)))
+            for ref, pins in sorted(by_ref.items(), key=lambda x: _natural(x[0]))]
+
+
+def circuit_line(number, ref, value, pins):
+    parts = []
+    for p, net, others in pins[:CIRCUIT_PINS]:
+        near = ', '.join(f'{q.ref} {q.value[:16]}'.strip() for q in others[:CIRCUIT_NEAR])
+        more = ' …' if len(others) > CIRCUIT_NEAR else ''
+        label = f'{p.number} {p.func}' if p.func else p.number
+        parts.append(f'{label}→{net[:20] or "?"}' + (f' [{near}{more}]' if near else ''))
+    rest = f'; และอีก {len(pins) - CIRCUIT_PINS} ขา' if len(pins) > CIRCUIT_PINS else ''
+    return f'{number}. {ref} ({value[:24] or "?"}): ' + '; '.join(parts) + rest
+
+
+def circuit_messages(items):
+    """items: จาก ic_items ไม่เกิน BATCH ตัว"""
+    body = '\n'.join(circuit_line(i, *item) for i, item in enumerate(items, 1))
+    return [{'role': 'system', 'content': CIRCUIT_SYSTEM}, {'role': 'user', 'content': body}]
+
+
+def circuit_answer(labels):
+    return json.dumps({str(i): {'kind': x[0], 'name': x[1]} if x else {'kind': None}
+                       for i, x in enumerate(labels, 1)}, ensure_ascii=False)
+
+
+def parse_circuits(text, count):
+    """คืน [(kind, name) หรือ None] ครบ count ข้อ หรือ None ถ้าตอบผิดรูปแบบ"""
+    text = re.sub(r'<think>.*?</think>', '', text or '', flags=re.S)
+    start = text.find('{')
+    try:
+        got = json.JSONDecoder().raw_decode(text[start:])[0] if start >= 0 else None
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(got, dict) or set(got) != {str(i) for i in range(1, count + 1)}:
+        return None
+    out = []
+    for i in range(1, count + 1):
+        item = got[str(i)]
+        if not isinstance(item, dict) or 'kind' not in item:
+            return None
+        kind, name = item['kind'], item.get('name')
+        if kind is None:
+            out.append(None)
+        elif kind in KINDS and isinstance(name, str) and name.strip():
+            out.append((kind, name.strip()))
+        else:
+            return None
+    return out
