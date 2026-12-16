@@ -20,6 +20,8 @@ SEED = 2026
 # รอบ 2 (16 ธ.ค.) งานเดิมตกเกิน 2 จุดหลังเพิ่มงาน circuit จึงเพิ่มน้ำหนักงานกระแสและลดงาน circuit ใน train
 CURRENT_REPEAT = 2
 CIRCUIT_SHARE = .5
+# รอบ 3 เส้นไม่มีชื่อยังตก จึงเพิ่มตัวอย่างชื่ออัตโนมัติจากบอร์ดจริงของ train อีก AUTO_REPEAT รอบ (rng แยก test ไม่เปลี่ยน)
+AUTO_REPEAT = 4
 
 
 def load_boards():
@@ -118,6 +120,12 @@ def board_rows(source, nets, rng, vary=True):
     return net_rows(source, nets, 'named', rng, vary) + net_rows(source, hide_names(nets, rng), 'auto', rng, vary)
 
 
+def auto_rows(groups, repeats, rng):
+    """ตัวอย่างเพิ่มเฉพาะแบบชื่ออัตโนมัติ สุ่มสัญญาณ การจัดกลุ่ม และชื่อใหม่ทุกรอบ"""
+    return [row for _ in range(repeats) for src, nets in groups
+            for row in net_rows(src, hide_names(balanced(nets, rng), rng), 'auto', rng)]
+
+
 def summary_rows(count, rng):
     rows = []
     for _ in range(count):
@@ -150,7 +158,7 @@ def split_groups(groups, rng):
     return out
 
 
-def build(boards, synth=300, summaries=450):
+def build(boards, synth=300, summaries=450, auto_repeat=0):
     rng = random.Random(SEED)
     groups = [g for g in (labelled(g) for g in group_boards(boards)) if g]
     splits = split_groups(groups, rng)
@@ -164,6 +172,7 @@ def build(boards, synth=300, summaries=450):
             out[k] += (net_rows('synthetic', nets, 'named', rng) if i % 2 else
                        net_rows('synthetic', hide_names(nets, rng), 'auto', rng))
         out[k] += summary_rows(sums, rng)
+    out['train'] += auto_rows(splits['train'], auto_repeat, random.Random(SEED + 5))
     rng.shuffle(out['train'])
     return out
 
@@ -183,7 +192,7 @@ def main():
     from dataset.currents import current_rows
     from pcb_checker.parts import Table
     boards = load_boards()
-    out = build(boards)
+    out = build(boards, auto_repeat=AUTO_REPEAT)
     current = current_rows(boards, random.Random(SEED + 1), Table.load())
     from dataset.circuits import Labels, circuit_rows, write_review
     circuit = circuit_rows(boards, random.Random(SEED + 3), Labels.load())  # rng แยก ข้อมูลงานเดิมจึงไม่เปลี่ยน

@@ -202,3 +202,13 @@ def test_mix_repeats_current_and_keeps_half_of_circuit():
     assert tasks.count('nets') == 10 and tasks.count('current') == 8 and tasks.count('circuit') == 4
     assert len({r['i'] for r in rows if r['task'] == 'circuit'}) == 4   # คนละตัว ไม่ซ้ำ
     assert tasks != sorted(tasks, key=['nets', 'current', 'circuit'].index)  # สับแล้ว
+
+
+def test_auto_rows_only_add_hidden_name_examples():
+    from dataset.build import auto_rows
+    nets = [('VCC', [('U1', '1', 'x')], 'power'), ('GND', [('U1', '2', 'x')], 'ground'),
+            ('SDA', [('U1', '3', 'x')], 'signal')]
+    rows = auto_rows([('a', nets), ('b', nets)], 3, random.Random(1))
+    assert rows and {r['variant'] for r in rows} == {'auto'}
+    assert sum(len(r['roles']) for r in rows) == 2 * 3 * 3
+    assert not {'VCC', 'GND', 'SDA'} & {n for r in rows for n in r['names']}
