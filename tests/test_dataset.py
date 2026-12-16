@@ -190,3 +190,15 @@ def test_visible_pins_show_unknown_connector_before_passives():
 def test_current_prompt_states_mixed_rule():
     from pcb_checker.llm_format import CURRENT_SYSTEM
     assert 'ผลรวม' in CURRENT_SYSTEM and 'ไม่รู้จัก' in CURRENT_SYSTEM
+
+
+def test_mix_repeats_current_and_keeps_half_of_circuit():
+    from dataset.build import mix
+    old = [{'task': 'nets', 'i': i} for i in range(10)]
+    current = [{'task': 'current', 'i': i} for i in range(4)]
+    circuit = [{'task': 'circuit', 'i': i} for i in range(8)]
+    rows = mix(old, current, circuit, random.Random(1), current_repeat=2, circuit_share=.5)
+    tasks = [r['task'] for r in rows]
+    assert tasks.count('nets') == 10 and tasks.count('current') == 8 and tasks.count('circuit') == 4
+    assert len({r['i'] for r in rows if r['task'] == 'circuit'}) == 4   # คนละตัว ไม่ซ้ำ
+    assert tasks != sorted(tasks, key=['nets', 'current', 'circuit'].index)  # สับแล้ว

@@ -17,6 +17,9 @@ from pcb_checker.llm_format import BATCH, nets_answer, nets_messages, summary_me
 
 DATA = Path(__file__).resolve().parent.parent / 'data'
 SEED = 2026
+# รอบ 2 (16 ธ.ค.) งานเดิมตกเกิน 2 จุดหลังเพิ่มงาน circuit จึงเพิ่มน้ำหนักงานกระแสและลดงาน circuit ใน train
+CURRENT_REPEAT = 2
+CIRCUIT_SHARE = .5
 
 
 def load_boards():
@@ -165,6 +168,14 @@ def build(boards, synth=300, summaries=450):
     return out
 
 
+def mix(old, current, circuit, rng, current_repeat=1, circuit_share=1.0):
+    """รวมงานเดิม + กระแส (ซ้ำ current_repeat รอบ) + circuit (สุ่มเก็บ circuit_share ส่วน) แล้วสับ"""
+    keep = rng.sample(circuit, round(len(circuit) * circuit_share))
+    rows = old + current * current_repeat + keep
+    rng.shuffle(rows)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--new-test', action='store_true', help='เขียนทับ test เดิม (ผลที่เคยวัดจะเทียบกันไม่ได้)')
@@ -176,9 +187,9 @@ def main():
     current = current_rows(boards, random.Random(SEED + 1), Table.load())
     from dataset.circuits import Labels, circuit_rows, write_review
     circuit = circuit_rows(boards, random.Random(SEED + 3), Labels.load())  # rng แยก ข้อมูลงานเดิมจึงไม่เปลี่ยน
-    for name in ('train', 'val'):
-        out[name] += current[name] + circuit[name]
-        random.Random(SEED + 2).shuffle(out[name])
+    out['train'] = mix(out['train'], current['train'], circuit['train'], random.Random(SEED + 2),
+                       CURRENT_REPEAT, CIRCUIT_SHARE)
+    out['val'] = mix(out['val'], current['val'], circuit['val'], random.Random(SEED + 2))
     out['test_current'] = current['test']
     out['test_circuit'] = circuit['test']
     review = DATA / 'test_circuit_review.csv'
