@@ -101,6 +101,7 @@ function start(data) {
   setLayer(board.copper.some(c => c.layer === 'top') ? 'top' : 'bottom');
   fit();
   drawRails();
+  drawCircuits();
   drawAdvice();
 }
 
@@ -326,16 +327,34 @@ const fmt = a => String(+a.toFixed(a < .1 ? 2 : 1));  // 2 ไม่ใช่ 2.
 function drawAdvice() {
   $('advice-box').hidden = false;
   $('no-design').hidden = board.has_design;
-  $('advice-note').textContent = !board.has_design ? '' : board.advice.length
+  $('advice-note').textContent = !board.has_design ? '' : (board.advice.length
     ? 'ตรวจตามหลักทั่วไปจากไฟล์โปรเจกต์ ไม่ใช่ข้อผิดพลาดเสมอไป คลิกเพื่อดูตำแหน่ง'
-    : 'ไม่พบการต่อที่ผิดหลักทั่วไป';
+    : 'ไม่พบการต่อที่ผิดหลักทั่วไป') + (board.placement_ok ? ` · ระยะวาง: ผ่าน ${board.placement_ok} คู่` : '');
   $('advice').replaceChildren(...board.advice.map(a => {
     const b = el('button', {onclick: () => showAdvice(a, b)}, el('span', {textContent: a.text}));
     return el('li', {}, b);
   }));
 }
+function drawCircuits() {
+  $('circuits-box').hidden = !board.has_design;
+  $('board-line').textContent = board.board_line;
+  $('circuits').replaceChildren(...board.circuits.map(c => {
+    const mark = c.calc?.ok === true ? '✅ ' : c.calc?.ok === false ? '⚠ ' : '';
+    const b = el('button', {onclick: () => showAdvice(c, b)},
+      el('span', {className: 'ref', textContent: `${c.ref} ${c.value}`}),
+      el('span', {className: c.by === 'model' ? 'name guess' : 'name', textContent: (c.by === 'model' ? 'คาดว่า: ' : '') + c.name}));
+    if (c.calc) b.append(el('span', {className: 'calc', textContent: mark + c.calc.text}));
+    if (c.calc?.ok === true) b.append(el('span', {className: 'ok', textContent: `ตรงกับชื่อเส้น (${fmtV(c.calc.want)})`}));
+    if (c.calc?.fix) b.append(el('span', {className: 'fix', textContent: c.calc.fix}));
+    if (!c.calc && c.note) b.append(el('span', {className: 'note', textContent: 'คำนวณไม่ได้: ' + c.note}));
+    if (c.by === 'model') b.append(el('span', {className: 'note', textContent: 'ชื่อนี้มาจากโมเดล ไม่ได้คำนวณสูตรให้'}));
+    return el('li', {}, b);
+  }));
+}
+const fmtV = v => `${+v.toFixed(2)} V`;
+
 function showAdvice(a, button) {
-  for (const b of $('advice').querySelectorAll('button')) b.classList.toggle('on', b === button);
+  for (const b of document.querySelectorAll('#advice button, #circuits button')) b.classList.toggle('on', b === button);
   advice = a;
   drawBoxes();
   if (!a.boxes.length) return;
@@ -392,6 +411,10 @@ function drawBoxes(active) {
   }
   for (const [x1, y1, x2, y2] of advice?.boxes || []) {
     svgEl('rect', {class: 'box advice', x: x1, y: y1, width: x2 - x1, height: y2 - y1}, board.boxes);
+  }
+  if (advice?.rule === 'placement' && advice.boxes.length === 2) {  // เส้นเชื่อมสองขาที่อยู่ห่างกัน
+    const [a, b] = advice.boxes.map(([x1, y1, x2, y2]) => [(x1 + x2) / 2, (y1 + y2) / 2]);
+    svgEl('line', {class: 'gap-line', x1: a[0], y1: a[1], x2: b[0], y2: b[1]}, board.boxes);
   }
   if (view) setView(view);
 }

@@ -129,7 +129,20 @@ aside small, #rails-note { color: var(--ink-soft); }
 .rail-info .unsure { padding: 0 8px; border-radius: 6px; color: var(--warn-ink); background: var(--warn-soft); font-weight: 600; }
 .rail-info .link { min-height: 32px; padding: 0 6px; color: #0d6a96; text-decoration: underline; font-size: 14px; }
 .rail-info .link:hover { color: #0d6a96; background: #e6f4fb; }
-#advice-box { border-top: 8px solid #eaf0ec; }
+#circuits-box, #advice-box { border-top: 8px solid #eaf0ec; }
+#board-line { margin: 4px 0 8px; font-weight: 600; }
+#circuits { margin: 0; padding: 0; list-style: none; }
+#circuits button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 14px; margin-top: 8px; text-align: left;
+  color: var(--ink); background: #f2f6f3; border: 0; border-left: 4px solid #2f7d55; border-radius: 6px; transition: background var(--quick); }
+#circuits button:hover, #circuits button.on { background: #e2eee6; }
+#circuits .ref { color: var(--ink-soft); font-size: 14px; }
+#circuits .name { font-weight: 600; }
+#circuits .name.guess { font-style: italic; }
+#circuits .calc, #circuits .ok, #circuits .fix, #circuits .note { font-size: 15px; overflow-wrap: anywhere; }
+#circuits .ok { color: #2f7d55; }
+#circuits .fix { color: var(--warn-ink); }
+#circuits .note { color: var(--ink-soft); }
+.gap-line { stroke: var(--warn); stroke-width: 3px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 #advice-note { margin: 4px 0 8px; color: var(--ink-soft); font-size: 15px; }
 #advice { margin: 0; padding: 0; list-style: none; }
 #advice button { width: 100%; padding: 12px 14px; margin-top: 8px; text-align: left; color: var(--ink); background: var(--warn-soft);

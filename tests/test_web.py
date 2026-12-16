@@ -248,3 +248,22 @@ def test_kicad_with_bom_is_not_taken_for_easyeda(power_supply):
             ' (pad "1" thru_hole circle (at 0 0) (size 2 2) (layers "*.Cu") (net 1 "VIN"))))'
     r = client.post('/api/boards', files={'gerber': power_supply['gerber'], 'design': ('b.kicad_pcb', kicad.encode())})
     assert r.status_code == 200 and r.json()['has_design']
+
+
+def test_upload_returns_circuits(power_supply):
+    r = client.post('/api/boards', files=power_supply).json()
+    reg = next(c for c in r['circuits'] if c['ref'] == 'U2')
+    assert reg['kind'] == 'power_linear' and reg['by'] == 'table'
+    assert '5 V' in reg['calc']['text'] and reg['calc']['ok'] is True
+    assert reg['boxes']
+    assert r['board_line'].startswith('บอร์ดนี้มี: ')
+
+
+def test_upload_without_design_has_no_circuits(power_supply):
+    r = client.post('/api/boards', files={'gerber': power_supply['gerber']}).json()
+    assert r['circuits'] == [] and r['board_line'] == ''
+
+
+def test_upload_placement_counts(power_supply):
+    r = client.post('/api/boards', files=power_supply).json()
+    assert isinstance(r['placement_ok'], int)

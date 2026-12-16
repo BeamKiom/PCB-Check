@@ -238,6 +238,8 @@ def _tp4056(entry, b, nets, value, tol):
 def _led(entry, b, nets, value, tol):
     if not {'a', 'k'} <= set(nets):
         return None, (), 'ไม่รู้ขา A/K'
+    if b.ground(nets['a']) and not b.ground(nets['k']):  # footprint นับเลขขากลับด้าน: ขาที่ลงกราวด์คือแคโทด
+        nets = {**nets, 'a': nets['k'], 'k': nets['a']}
     vf = entry['params']['vf']
     if b.ground(nets['k']):
         r = b.between('R', nets['a'], None) or next(iter(b.others('R', nets['a'])), None)

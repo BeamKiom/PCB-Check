@@ -131,3 +131,10 @@ def test_board_line():
 def test_limits_has_volt_tolerance():
     from pcb_checker.rules import Limits
     assert Limits.load().volt_tolerance == 0.05
+
+
+def test_led_pin_numbers_reversed():
+    """บาง footprint ขา 2 เป็นแคโทด: ขาที่ลงกราวด์ถือเป็นแคโทดเสมอ"""
+    nets, roles = board(('LED6', 'ORH-G35A', {'1': 'LA', '2': 'GND'}), ('R12', '2.4K', {'1': 'LA', '2': '3V3'}))
+    f = found(nets, roles, 'LED6')
+    assert f.calc.value == pytest.approx(1.3 / 2400)
