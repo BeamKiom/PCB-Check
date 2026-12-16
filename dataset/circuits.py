@@ -17,7 +17,8 @@ from pcb_checker.llm_format import CIRCUIT_BATCH, circuit_answer, circuit_messag
 from pcb_checker.parts import _clean
 
 SYNTH = {'train': 420, 'val': 42, 'test': 66}
-UNSEEN_SHARE = .5   # ใน test ใช้ชื่อรุ่นที่ซ่อนไว้ราวครึ่งหนึ่งของ IC ที่ตระกูลมีชื่อซ่อน
+UNSEEN_SHARE = .5
+MAX_CHARS = 2200     # คำถามยาวกว่านี้ (บอร์ดที่มีบัสข้อมูลเยอะ) แบ่งเป็นข้อย่อย ให้ไม่เกิน 2048 token   # ใน test ใช้ชื่อรุ่นที่ซ่อนไว้ราวครึ่งหนึ่งของ IC ที่ตระกูลมีชื่อซ่อน
 
 
 class Labels:
@@ -78,9 +79,14 @@ def _rows(source, net_pins, roles, labels, split):
     items = [it for it in ic_items(net_pins, roles) if _clean(it[1]) not in ('', '~')]
     if split != 'test':
         items = [it for it in items if not labels.is_hidden(it[1])]
-    rows = []
-    for i in range(0, len(items), CIRCUIT_BATCH):
-        part = items[i:i + CIRCUIT_BATCH]
+    rows, parts = [], []
+    for item in items:
+        if parts and len(parts[-1]) < CIRCUIT_BATCH and \
+                len(circuit_messages(parts[-1] + [item])[1]['content']) <= MAX_CHARS:
+            parts[-1].append(item)
+        else:
+            parts.append([item])
+    for part in parts:
         entries = [labels.match(value) for _, value, _ in part]
         answer = [(e['kind'], e['name']) if e else None for e in entries]
         rows.append({'task': 'circuit', 'source': source, 'refs': [r for r, _, _ in part],

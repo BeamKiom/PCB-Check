@@ -94,3 +94,10 @@ def test_old_tests_unchanged():
     assert text == (DATA / 'test.jsonl').read_text(encoding='utf-8')
     current = current_rows(boards, random.Random(SEED + 1), Table.load())['test']
     assert ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in current) == (DATA / 'test_current.jsonl').read_text(encoding='utf-8')
+
+
+def test_long_questions_are_split(rows):
+    from dataset.circuits import MAX_CHARS
+    for split in rows.values():
+        for r in split:
+            assert len(r['messages'][1]['content']) <= MAX_CHARS or len(r['refs']) == 1
