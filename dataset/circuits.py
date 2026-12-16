@@ -34,7 +34,8 @@ class Labels:
         text = _clean(value)
         if not text or text == '~':
             return None
-        for candidate in (text, *text.split()):
+        # ชื่อจาก KiCad มักมียี่ห้อหรือตัวถังต่อด้วย _ เช่น MaxLinear_XR22417-48, NCP1117-3.3_SOT223
+        for candidate in (text, *text.split(), *re.split(r'[\s_]+', text)):
             for entry, rx in self._re:
                 if rx.fullmatch(candidate):
                     return entry
@@ -42,7 +43,7 @@ class Labels:
 
     def is_hidden(self, value):
         text = _clean(value)
-        return any(c.startswith(self.hidden) for c in (text, *text.split())) if text else False
+        return any(c.startswith(self.hidden) for c in (text, *re.split(r'[\s_]+', text))) if text else False
 
 
 def _real_boards(boards):

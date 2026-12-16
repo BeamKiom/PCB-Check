@@ -20,6 +20,9 @@ def rows():
     ('TLV7031DPWR', 'opamp'), ('TLV74318PDBVR', 'power_linear'), ('INA260', 'sensor'), ('INA181-A1', 'opamp'),
     ('NE555P', 'timer'), ('L7805', 'power_linear'), ('ESP32-S3-WROOM-1-N16R8', 'mcu'), ('74HC595', 'other'),
     ('LM2596S-ADJ', 'power_buck'), ('CH340E', 'comm'), ('TP4057-42-SOT26-R', 'charger'), ('GBU4D', 'rectifier'),
+    # แก้ตามที่ตรวจ data/test_circuit_review.csv 16 ธ.ค. 2569
+    ('MaxLinear_XR22417-48', 'comm'), ('Dialog_SLG5NT1487V', 'other'), ('ICE40HX4K-TQ144', 'other'),
+    ('B0505S-1WR2', 'other'), ('DD4012SB_5V', 'power_buck'),
 ])
 def test_labels_match(value, kind):
     assert LABELS.match(value)['kind'] == kind

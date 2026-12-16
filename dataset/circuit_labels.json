@@ -6,12 +6,12 @@
      "names": ["LM7805", "L7809", "L78L05", "AMS1117-3.3", "LM1117-3.3", "LM317T", "XC6206P332MR", "AP2112K-3.3", "RT9080-33GJ5", "MCP1700-3302E", "LD1117S33", "HT7333"],
      "test_only": ["TLV74318PDBVR", "AP2127N-3.3", "NCP1117-3.3", "MIC5235-3.3"]},
     {"kind": "power_buck", "name": "ภาคจ่ายไฟแบบ step-down",
-     "pattern": "(LM|XL)2596.*|MP1584.*|XL4015.*|XL4005.*|LMR5\\d+.*|SY808\\d.*|TPS62\\d+.*|TPS40\\d+.*|AP6\\d+.*|AP3441.*|MPM36\\d+.*|RT8096.*|MP2307.*|MP1470.*|LM2576.*|MINI360|OKI-78SR.*|TPS5430.*|MT2492.*",
+     "pattern": "(LM|XL)2596.*|MP1584.*|XL4015.*|XL4005.*|LMR5\\d+.*|SY808\\d.*|TPS62\\d+.*|TPS40\\d+.*|AP6\\d+.*|AP3441.*|MPM36\\d+.*|RT8096.*|MP2307.*|MP1470.*|LM2576.*|MINI360|OKI-78SR.*|TPS5430.*|MT2492.*|DD4012.*",
      "names": ["LM2596S-ADJ", "LM2596S-5.0", "MP1584EN", "XL4015E1", "LMR54406DBVR", "SY8088AAC", "TPS62203", "AP63203WU", "MP2307DN", "LM2576S-5.0", "MT2492"],
      "test_only": ["SY8089AAAC", "LMR51430YFDDCR", "TPS5430DDA"]},
     {"kind": "power_boost", "name": "ภาคจ่ายไฟแบบ step-up",
-     "pattern": "MT3608.*|XL6009.*|XL6019.*|LT3467.*|FP6296.*|AP3032.*|TPS6104\\d.*|SX1308.*|ISL91127.*|TP5400.*|MT9284.*|CRE1S0505.*|B0505S.*|NME0505.*|DD4012.*",
-     "names": ["MT3608", "XL6009E1", "SX1308", "FP6296", "TPS61040DBVR", "LT3467A", "B0505S-1WR2"],
+     "pattern": "MT3608.*|XL6009.*|XL6019.*|LT3467.*|FP6296.*|AP3032.*|TPS6104\\d.*|SX1308.*|ISL91127.*|TP5400.*|MT9284.*",
+     "names": ["MT3608", "XL6009E1", "SX1308", "FP6296", "TPS61040DBVR", "LT3467A"],
      "test_only": ["XL6019E1", "MT9284-28J"]},
     {"kind": "rectifier", "name": "วงจรเรียงกระแส",
      "pattern": "GBU\\d+.*|GBJ\\d+.*|KBP\\d+.*|KBL\\d+.*|KBU\\d+.*|DB10[1-7].*|MB\\d+[SFM]|W0\\dM|2W\\d+.*",
@@ -48,8 +48,8 @@
      "names": ["MBI5026", "TLC5940NT", "WS2812B", "PCA9685PW", "MAX7219CNG", "HT16K33", "LED1642GWTTR"],
      "test_only": ["SK6812", "AL8843"]},
     {"kind": "other", "name": "วงจรอื่น ๆ",
-     "pattern": "74[A-Z]*\\d+.*|MC74.*|SN74.*|HEF4\\d+.*|CD40\\d\\d.*|4013|7400|24LC\\d+.*|24C\\d+.*|AT24.*|M24C.*|FM24C.*|W25Q.*|AT45DB.*|SST39.*|AS6C.*|MB85RS.*|DS3231.*|PCF85\\d+.*|RV-\\d+.*|TPD\\dE.*|USBLC6.*|ESDR.*|PC817.*|TLP\\d+.*|H11L1.*|CPC10\\d\\d.*|VO0600.*|MAX809.*|MCP23017.*|TCA95\\d\\d.*|TXB01\\d\\d.*|TXS01\\d\\d.*|TXU0\\d+.*|LSF010\\d.*|DAC\\d+.*|CS4270.*|PAM8\\d+.*|NS4158.*|TPS2\\d\\d\\d.*|TPS2553.*|RT9742.*|LM66200.*|EMC2\\d+.*|DS4432.*|MIC841.*|CD405\\d.*",
-     "names": ["74HC595", "74HC14", "CD4052B", "24LC256", "W25Q64JVSSIQ", "DS3231MZ", "PC817", "USBLC6-2SC6", "MCP23017", "TXB0104D", "PAM8302AAS", "TPS2553DBVR", "MAX809S"],
+     "pattern": "74[A-Z]*\\d+.*|MC74.*|SN74.*|HEF4\\d+.*|CD40\\d\\d.*|4013|7400|24LC\\d+.*|24C\\d+.*|AT24.*|M24C.*|FM24C.*|W25Q.*|AT45DB.*|SST39.*|AS6C.*|MB85RS.*|DS3231.*|PCF85\\d+.*|RV-\\d+.*|TPD\\dE.*|USBLC6.*|ESDR.*|PC817.*|TLP\\d+.*|H11L1.*|CPC10\\d\\d.*|VO0600.*|MAX809.*|MCP23017.*|TCA95\\d\\d.*|TXB01\\d\\d.*|TXS01\\d\\d.*|TXU0\\d+.*|LSF010\\d.*|DAC\\d+.*|CS4270.*|PAM8\\d+.*|NS4158.*|TPS2\\d\\d\\d.*|TPS2553.*|RT9742.*|LM66200.*|EMC2\\d+.*|DS4432.*|MIC841.*|CD405\\d.*|SLG5.*|ICE40.*|LCMXO.*|CRE1S0505.*|B0505S.*|NME0505.*",
+     "names": ["74HC595", "74HC14", "CD4052B", "24LC256", "W25Q64JVSSIQ", "DS3231MZ", "PC817", "USBLC6-2SC6", "MCP23017", "TXB0104D", "PAM8302AAS", "TPS2553DBVR", "MAX809S", "B0505S-1WR2"],
      "test_only": ["74LVC245", "AT24C02", "TLP293", "TCA9535PWR"]}
   ]
 }

@@ -1,61 +1,61 @@
-﻿source,ref,ชื่อรุ่น,หมวดที่ติด,ถูกไหม (ใส่ x ถ้าผิด),หมวดที่ถูก
-0xSufi/fieldforge:validation/boards/stickhub/StickHub.kicad_pcb,U1,MaxLinear_XR22417-48,null (ไม่รู้),,
-0xSufi/fieldforge:validation/boards/stickhub/StickHub.kicad_pcb,U2,Dialog_SLG5NT1487V,null (ไม่รู้),,
-Jana-Marie/ligra:ligra_back/ligra_back.kicad_pcb,U5,NCP1117-3.3_SOT223,power_linear,,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U12,INA186A3IDCKR,opamp,,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U13,LMR54406DBVR,power_buck,,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U2,AT32F421G8U7,mcu,,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U3,NSG2065Q,null (ไม่รู้),,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U5,FTC160808S4R7MBCA,null (ไม่รู้),,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U7,NSG2065Q,null (ไม่รู้),,
-OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U9,NSG2065Q,null (ไม่รู้),,
-OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U1,TS2306A 240GF MSM 9_C2976675,null (ไม่รู้),,
-OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U10,SN74LVC1G3157DTBR,other,,
-OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U12,TLV7031DPWR,opamp,,
-OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U13,SM03B-SRSS-TB,null (ไม่รู้),,
-OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U6,LMR51635YDDCR,power_buck,,
-OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U8,SM06B-SRSS-TB(LF)(SN),null (ไม่รู้),,
-OpenLightingProject/rp2040-dmxsun:hardware/baseboard_4slots/baseboard_4slots.kicad_pcb,U1,NRF24L01_Breakout,comm,,
-OpenLightingProject/rp2040-dmxsun:hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pcb,U1,M24C64-RMN6TP,other,,
-OpenLightingProject/rp2040-dmxsun:hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pcb,U5,ADM2483xRW,comm,,
-Pakequis/ProtoConn:Hardware/ProtoConn.kicad_pcb,U1,LM78XX TO220,power_linear,,
-atonizzo/seatalk_wifi:hw/seatalk_wifi.kicad_pcb,U1,AP62300_SOT23-6,power_buck,,
-atonizzo/seatalk_wifi:hw/seatalk_wifi.kicad_pcb,U3,MAX3221CPWR,comm,,
-brainsmoke/pdk_prog:pcb/pdk_prog/project.kicad_pcb,U3,USBLC6-2P6,other,,
-brainsmoke/pdk_prog:pcb/pdk_prog/project.kicad_pcb,U5,MT3608,power_boost,,
-duckyb/urchin:main.kicad_pcb,U1,nice_nano,mcu,,
-eliassjogreen/inductive-analog-switch:example/example.kicad_pcb,U1,LDC1314,sensor,,
-galopago/din-rail-circuits:MODBUS_RTU_MIRROR/88x37x59mm/side/esp32/modbus_rtu_mirror_side_esp32_88x37x59mm.kicad_pcb,U4,DS3231MZ,other,,
-justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U2,SIM868,comm,,
-justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U3,RP2040,mcu,,
-justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U4,RT8096,power_buck,,
-justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U6,MP2624GL,charger,,
-karmakrafts/EtherKraken:kicad/EtherKraken.kicad_pcb,IC1,NCV33375ST3.3T3G,power_linear,,
-karmakrafts/EtherKraken:kicad/EtherKraken.kicad_pcb,U2,AT45DB641E-SHN-T,other,,
-portlandhodl/nyan-keys-hardware:board_files/nyan_keys_v09a/nyan_keys.kicad_pcb,U1,ICE40HX4K-TQ144,null (ไม่รู้),,
-portlandhodl/nyan-keys-hardware:board_files/nyan_keys_v09a/nyan_keys.kicad_pcb,U2,TPS70345,power_linear,,
-portlandhodl/nyan-keys-hardware:board_files/nyan_keys_v09a/nyan_keys.kicad_pcb,U4,24LC1025,other,,
-solar-cooker-UHasselt/kicad-adafruit-max31865:MAX31865.kicad_pcb,U2,MIC5225,power_linear,,
-synthetic,U1,AP2127N-3.3,power_linear,,
-synthetic,U1,L78L05,power_linear,,
-synthetic,U1,LM1117-3.3,power_linear,,
-synthetic,U1,NCP1117-3.3,power_linear,,
-synthetic,U2,ESP32-C3-WROOM-02,mcu,,
-synthetic,U2,STM32G031K8T6,mcu,,
-synthetic,U3,INA826AID,opamp,,
-synthetic,U3,LSM6DSV,sensor,,
-synthetic,U3,SK6812,led,,
-synthetic,U3,STM32G031K8T6,mcu,,
-synthetic,U4,MPU-6050,sensor,,
-synthetic,U4,TLC555,timer,,
-synthetic,U4,TLP293,other,,
-synthetic,U4,XL6019E1,power_boost,,
-synthetic,U5,BME280,sensor,,
-synthetic,U5,TPS61040DBVR,power_boost,,
-synthetic,U6,QX6881,null (ไม่รู้),,
-synthetic,U6,TJA1050,comm,,
-synthetic,U6,XL6019E1,power_boost,,
-synthetic,U7,HZ2850-T,null (ไม่รู้),,
-tushroy/NodePilot:NodePilot.kicad_pcb,U3,B0505S-1WR2,power_boost,,
-zhiayang/mikoto:mikoto.kicad_pcb,U2,BQ24075RGT,charger,,
-zhiayang/mikoto:mikoto.kicad_pcb,U5,ESDR0502NMUTAG,other,,
+﻿source,ref,ชื่อรุ่น,หมวดที่ติด,ถูกไหม (ใส่ x ถ้าผิด),หมวดที่ถูก,ผู้ตรวจ
+0xSufi/fieldforge:validation/boards/stickhub/StickHub.kicad_pcb,U1,MaxLinear_XR22417-48,null (ไม่รู้),x,comm (USB hub),Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+0xSufi/fieldforge:validation/boards/stickhub/StickHub.kicad_pcb,U2,Dialog_SLG5NT1487V,null (ไม่รู้),x,other (load switch),Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+Jana-Marie/ligra:ligra_back/ligra_back.kicad_pcb,U5,NCP1117-3.3_SOT223,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U12,INA186A3IDCKR,opamp,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U13,LMR54406DBVR,power_buck,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U2,AT32F421G8U7,mcu,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U3,NSG2065Q,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U5,FTC160808S4R7MBCA,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U7,NSG2065Q,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenESC-20x20:hardware/4in1-mini.kicad_pcb,U9,NSG2065Q,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U1,TS2306A 240GF MSM 9_C2976675,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U10,SN74LVC1G3157DTBR,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U12,TLV7031DPWR,opamp,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U13,SM03B-SRSS-TB,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U6,LMR51635YDDCR,power_buck,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenDrone-hw/OpenFC-Lite:hardware/OpenFC.kicad_pcb,U8,SM06B-SRSS-TB(LF)(SN),null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenLightingProject/rp2040-dmxsun:hardware/baseboard_4slots/baseboard_4slots.kicad_pcb,U1,NRF24L01_Breakout,comm,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenLightingProject/rp2040-dmxsun:hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pcb,U1,M24C64-RMN6TP,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+OpenLightingProject/rp2040-dmxsun:hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pcb,U5,ADM2483xRW,comm,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+Pakequis/ProtoConn:Hardware/ProtoConn.kicad_pcb,U1,LM78XX TO220,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+atonizzo/seatalk_wifi:hw/seatalk_wifi.kicad_pcb,U1,AP62300_SOT23-6,power_buck,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+atonizzo/seatalk_wifi:hw/seatalk_wifi.kicad_pcb,U3,MAX3221CPWR,comm,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+brainsmoke/pdk_prog:pcb/pdk_prog/project.kicad_pcb,U3,USBLC6-2P6,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+brainsmoke/pdk_prog:pcb/pdk_prog/project.kicad_pcb,U5,MT3608,power_boost,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+duckyb/urchin:main.kicad_pcb,U1,nice_nano,mcu,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+eliassjogreen/inductive-analog-switch:example/example.kicad_pcb,U1,LDC1314,sensor,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+galopago/din-rail-circuits:MODBUS_RTU_MIRROR/88x37x59mm/side/esp32/modbus_rtu_mirror_side_esp32_88x37x59mm.kicad_pcb,U4,DS3231MZ,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U2,SIM868,comm,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U3,RP2040,mcu,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U4,RT8096,power_buck,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+justsem/RP2040-868:Board Files/KiCad/RP2040GPSTracker.kicad_pcb,U6,MP2624GL,charger,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+karmakrafts/EtherKraken:kicad/EtherKraken.kicad_pcb,IC1,NCV33375ST3.3T3G,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+karmakrafts/EtherKraken:kicad/EtherKraken.kicad_pcb,U2,AT45DB641E-SHN-T,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+portlandhodl/nyan-keys-hardware:board_files/nyan_keys_v09a/nyan_keys.kicad_pcb,U1,ICE40HX4K-TQ144,null (ไม่รู้),x,other (FPGA),Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+portlandhodl/nyan-keys-hardware:board_files/nyan_keys_v09a/nyan_keys.kicad_pcb,U2,TPS70345,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+portlandhodl/nyan-keys-hardware:board_files/nyan_keys_v09a/nyan_keys.kicad_pcb,U4,24LC1025,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+solar-cooker-UHasselt/kicad-adafruit-max31865:MAX31865.kicad_pcb,U2,MIC5225,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U1,AP2127N-3.3,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U1,L78L05,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U1,LM1117-3.3,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U1,NCP1117-3.3,power_linear,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U2,ESP32-C3-WROOM-02,mcu,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U2,STM32G031K8T6,mcu,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U3,INA826AID,opamp,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U3,LSM6DSV,sensor,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U3,SK6812,led,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U3,STM32G031K8T6,mcu,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U4,MPU-6050,sensor,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U4,TLC555,timer,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U4,TLP293,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U4,XL6019E1,power_boost,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U5,BME280,sensor,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U5,TPS61040DBVR,power_boost,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U6,QX6881,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U6,TJA1050,comm,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U6,XL6019E1,power_boost,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+synthetic,U7,HZ2850-T,null (ไม่รู้),ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+tushroy/NodePilot:NodePilot.kicad_pcb,U3,B0505S-1WR2,power_boost,x,other (DC-DC แยกกราวด์ 5V→5V ไม่ใช่ step-up),Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+zhiayang/mikoto:mikoto.kicad_pcb,U2,BQ24075RGT,charger,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
+zhiayang/mikoto:mikoto.kicad_pcb,U5,ESDR0502NMUTAG,other,ถูก,,Claude ตรวจแทนผู้ใช้ 16 ธ.ค. 2569 (ผู้ใช้ขอให้ตรวจให้)
