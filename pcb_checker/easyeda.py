@@ -1,7 +1,7 @@
 """อ่านชื่อเส้นและอุปกรณ์จากไฟล์ต้นฉบับ EasyEDA (.json) เพราะ Gerber ของ EasyEDA ไม่มีข้อมูลนี้"""
 import json
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +24,7 @@ class Pin:
     number: str
     value: str    # เบอร์อุปกรณ์หรือค่า
     func: str = ''  # ชื่อขา เช่น VO มีเฉพาะไฟล์ที่บอกไว้ (KiCad)
+    at: tuple = field(default=None, compare=False)  # จุดกลาง pad (mm) ไม่มีเมื่อมาจากชุดข้อมูล
 
 
 @dataclass
@@ -76,7 +77,7 @@ def _shape(c, design, ref=None, value=''):
             old = design.boxes.get(ref, (at[0] - w, at[1] - h, at[0] + w, at[1] + h))
             design.boxes[ref] = (min(old[0], at[0] - w), min(old[1], at[1] - h), max(old[2], at[0] + w), max(old[3], at[1] + h))
         if net and ref:
-            design.pins.setdefault(net, []).append(Pin(ref, c[8], value))
+            design.pins.setdefault(net, []).append(Pin(ref, c[8], value, at=at))
     elif c[0] == 'VIA':
         at, net, layers = _mm(c[1], c[2]), c[4], LAYERS['11']
         design.anchors.append(at)
@@ -110,7 +111,8 @@ def apply_design(board, design):
             for g in {board.pieces[idx[i]].group for i in tree.query(Point(x + dx, y + dy), 'intersects')}:
                 votes.setdefault(g, Counter())[net] += 1
     board.group_names.update({g: c.most_common(1)[0][0] for g, c in votes.items()})
-    board.net_pins = design.pins
+    board.net_pins = {net: [replace(p, at=(p.at[0] + dx, p.at[1] + dy)) if p.at else p for p in pins]
+                      for net, pins in design.pins.items()}
     board.part_boxes = {ref: (x1 + dx, y1 + dy, x2 + dx, y2 + dy) for ref, (x1, y1, x2, y2) in design.boxes.items()}
 
 

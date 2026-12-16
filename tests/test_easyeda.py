@@ -94,3 +94,26 @@ def test_cli_with_design(files, tmp_path, capsys):
     main([*args, '--nets'])
     out = capsys.readouterr().out
     assert 'VIN: J1.1 (CONNX), U1.1 (L7812X)' in out
+
+
+def test_pin_has_position(files):
+    d = read_design(files()[1])
+    u1 = next(p for p in d.pins['+12V'] if p.ref == 'U1')
+    assert u1.at == pytest.approx((x(13) * U, -y(5) * U))
+
+
+def test_apply_design_shifts_pin_positions(files):
+    folder, j = files(shift=3.3)
+    design = read_design(j)
+    before = next(p for p in design.pins['+12V'] if p.ref == 'U1').at
+    b = read_board(folder)
+    apply_design(b, design)
+    after = b.net_pins['+12V'][0].at
+    # Gerber อยู่ที่ (13, 5) + 3.3 ส่วนไฟล์ต้นฉบับอยู่ที่ (13, 5) ในหน่วยของมันเอง
+    assert after == pytest.approx((13 + 3.3, 5 + 3.3), abs=1e-3)
+    assert before != pytest.approx(after)
+
+
+def test_pin_equality_ignores_position():
+    from pcb_checker.easyeda import Pin
+    assert Pin('U1', '1', 'X') == Pin('U1', '1', 'X', at=(1, 2))

@@ -84,7 +84,7 @@ def read_kicad(path):
             if net and (pad[1], net) not in seen:
                 seen.add((pad[1], net))
                 func = _get(pad, 'pinfunction')
-                design.pins.setdefault(net, []).append(Pin(ref, pad[1], value, func[1] if func else ''))
+                design.pins.setdefault(net, []).append(Pin(ref, pad[1], value, func[1] if func else '', at=(x, y)))
     for via in _all(root, 'via'):
         x, y = (float(v) for v in _get(via, 'at')[1:3])
         design.anchors.append((x, -y))

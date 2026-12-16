@@ -72,3 +72,10 @@ def test_file_with_bom_is_read(tmp_path):
     f.write_text('﻿(kicad_pcb (footprint "x" (at 0 0) (property "Reference" "R1") (property "Value" "1k")'
                  ' (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A"))))', encoding='utf-8')
     assert read_kicad(f).pins == {'A': [Pin('R1', '1', '1k')]}
+
+
+def test_kicad_pin_position_rotated(tmp_path):
+    f = tmp_path / 'a.kicad_pcb'
+    f.write_text('(kicad_pcb (footprint "x" (at 10 20 90) (property "Reference" "U1") (property "Value" "LM7805")'
+                 ' (pad "1" thru_hole rect (at 1 0) (layers "*.Cu") (net 1 "VIN") (pinfunction "VI"))))')
+    assert read_kicad(f).pins['VIN'][0].at == pytest.approx((10, -19))
