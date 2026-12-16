@@ -13,10 +13,10 @@ from dataset.build import SEED, group_boards, labelled, split_groups
 from dataset.synth_circuits import make_circuit_board
 from pcb_checker.easyeda import Pin
 from pcb_checker.keywords import keyword_rule
-from pcb_checker.llm_format import BATCH, circuit_answer, circuit_messages, ic_items
+from pcb_checker.llm_format import CIRCUIT_BATCH, circuit_answer, circuit_messages, ic_items
 from pcb_checker.parts import _clean
 
-SYNTH = {'train': 700, 'val': 70, 'test': 110}
+SYNTH = {'train': 420, 'val': 42, 'test': 66}
 UNSEEN_SHARE = .5   # ใน test ใช้ชื่อรุ่นที่ซ่อนไว้ราวครึ่งหนึ่งของ IC ที่ตระกูลมีชื่อซ่อน
 
 
@@ -79,8 +79,8 @@ def _rows(source, net_pins, roles, labels, split):
     if split != 'test':
         items = [it for it in items if not labels.is_hidden(it[1])]
     rows = []
-    for i in range(0, len(items), BATCH):
-        part = items[i:i + BATCH]
+    for i in range(0, len(items), CIRCUIT_BATCH):
+        part = items[i:i + CIRCUIT_BATCH]
         entries = [labels.match(value) for _, value, _ in part]
         answer = [(e['kind'], e['name']) if e else None for e in entries]
         rows.append({'task': 'circuit', 'source': source, 'refs': [r for r, _, _ in part],

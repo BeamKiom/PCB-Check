@@ -10,7 +10,7 @@ import urllib.request
 from .currents import reconcile
 from .keywords import keyword_rule
 from .circuits import Found
-from .llm_format import (BATCH, circuit_messages, current_messages, nets_messages, parse_circuits, parse_currents,
+from .llm_format import (BATCH, CIRCUIT_BATCH, circuit_messages, current_messages, nets_messages, parse_circuits, parse_currents,
                          parse_roles, summary_is_safe, summary_messages, write_summary)
 from .parts import estimate_board
 
@@ -74,8 +74,8 @@ def guess_circuits(items, table):
     IC ที่ตารางรู้จักไม่ถามเลย จึงไม่มีทางที่โมเดลจะขัดกับตาราง หมวด other ไม่แสดงเพราะไม่ได้บอกอะไร"""
     unknown = [item for item in items if not table.match(item[1])]
     out, alive = [], True
-    for i in range(0, len(unknown), BATCH):
-        part = unknown[i:i + BATCH]
+    for i in range(0, len(unknown), CIRCUIT_BATCH):
+        part = unknown[i:i + CIRCUIT_BATCH]
         text = ask(circuit_messages(part)) if alive else None
         alive = text is not None  # เรียกไม่ติดครั้งเดียวก็เลิก
         got = parse_circuits(text, len(part)) if text else None

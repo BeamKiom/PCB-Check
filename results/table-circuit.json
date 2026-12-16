@@ -9,16 +9,16 @@
   "limit": "None"
  },
  "valid_json": 1.0,
- "items": 713,
- "accuracy": 0.33660589060308554,
- "null_precision": 0.19283276450511946,
+ "items": 476,
+ "accuracy": 0.33613445378151263,
+ "null_precision": 0.2,
  "null_recall": 1.0,
  "seen": {
-  "items": 418,
-  "accuracy": 0.47607655502392343
+  "items": 308,
+  "accuracy": 0.4512987012987013
  },
  "unseen": {
-  "items": 295,
-  "accuracy": 0.13898305084745763
+  "items": 168,
+  "accuracy": 0.125
  }
 }

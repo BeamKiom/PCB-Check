@@ -6,7 +6,7 @@ import pytest
 from dataset.build import SEED, load_boards
 from dataset.circuits import Labels, circuit_rows
 from dataset.synth_circuits import make_circuit_board
-from pcb_checker.llm_format import KINDS, parse_circuits
+from pcb_checker.llm_format import CIRCUIT_BATCH, KINDS, parse_circuits
 
 LABELS = Labels.load()
 
@@ -80,7 +80,7 @@ def test_rows_answer_round_trips(rows):
 def test_row_fields(rows):
     r = rows['train'][0]
     assert r['task'] == 'circuit' and r['messages'][0]['role'] == 'system' and len(r['messages']) == 3
-    assert len(r['refs']) == len(r['want']) == len(r['seen']) <= 10
+    assert len(r['refs']) == len(r['want']) == len(r['seen']) <= CIRCUIT_BATCH == 5
     json.dumps(r, ensure_ascii=False)
 
 

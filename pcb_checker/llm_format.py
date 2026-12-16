@@ -196,6 +196,7 @@ CIRCUIT_SYSTEM = (
     'opamp (ออปแอมป์/คอมพาเรเตอร์), sensor (เซนเซอร์), comm (สื่อสาร เช่น USB-UART, RS485, CAN), led (ขับ LED), other (อื่น ๆ)\n'
     'name คือชื่อวงจรภาษาไทยสั้น ๆ ถ้าไม่แน่ใจให้ตอบ {"kind": null}\n'
     'ตอบเป็น JSON บรรทัดเดียว เช่น {"1": {"kind": "timer", "name": "วงจรกำเนิดความถี่ 555"}, "2": {"kind": null}} ห้ามมีข้อความอื่น')
+CIRCUIT_BATCH = 5     # IC ต่อหนึ่งคำถาม (10 ตัวยาวเกิน 2048 token ในบอร์ดจริงบางบอร์ด)
 CIRCUIT_PINS = 8      # ขาต่อ IC ที่แสดง
 CIRCUIT_NEAR = 3      # อุปกรณ์ต่อขาที่แสดง
 IC_REF = re.compile(r'^(U|IC)\d', re.I)
@@ -231,7 +232,7 @@ def circuit_line(number, ref, value, pins):
 
 
 def circuit_messages(items):
-    """items: จาก ic_items ไม่เกิน BATCH ตัว"""
+    """items: จาก ic_items ไม่เกิน CIRCUIT_BATCH ตัว"""
     body = '\n'.join(circuit_line(i, *item) for i, item in enumerate(items, 1))
     return [{'role': 'system', 'content': CIRCUIT_SYSTEM}, {'role': 'user', 'content': body}]
 
