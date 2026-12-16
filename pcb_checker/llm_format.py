@@ -223,10 +223,10 @@ def ic_items(net_pins, roles):
 def circuit_line(number, ref, value, pins):
     parts = []
     for p, net, others in pins[:CIRCUIT_PINS]:
-        near = ', '.join(f'{q.ref} {q.value[:16]}'.strip() for q in others[:CIRCUIT_NEAR])
+        near = ', '.join(f'{q.ref} {q.value[:12]}'.strip() for q in others[:CIRCUIT_NEAR])
         more = ' …' if len(others) > CIRCUIT_NEAR else ''
-        label = f'{p.number} {p.func}' if p.func else p.number
-        parts.append(f'{label}→{net[:20] or "?"}' + (f' [{near}{more}]' if near else ''))
+        label = f'{p.number} {p.func[:10]}' if p.func else p.number
+        parts.append(f'{label}→{net[:16] or "?"}' + (f' [{near}{more}]' if near else ''))
     rest = f'; และอีก {len(pins) - CIRCUIT_PINS} ขา' if len(pins) > CIRCUIT_PINS else ''
     return f'{number}. {ref} ({value[:24] or "?"}): ' + '; '.join(parts) + rest
 
