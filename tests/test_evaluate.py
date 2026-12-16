@@ -100,3 +100,13 @@ def test_circuit_table_lists_each_method():
          'seen': {'items': 2, 'accuracy': 1}, 'unseen': {'items': 2, 'accuracy': 0}}
     text = circuit_table({'a': r, 'b': r})
     assert '| a |' in text and '| b |' in text and '50.0%' in text
+
+
+@pytest.mark.parametrize('mode, task, ok', [
+    ('model', 'nets', True), ('model', 'current', True), ('model', 'circuit', True),
+    ('keyword', 'nets', True), ('keyword', 'current', False), ('keyword', 'circuit', False),
+    ('table', 'nets', False), ('table', 'current', True), ('table', 'circuit', True),
+])
+def test_data_matches_mode(mode, task, ok):
+    from train.evaluate import wrong_data
+    assert (wrong_data(mode, task) is None) == ok

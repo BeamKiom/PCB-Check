@@ -176,6 +176,15 @@ def show(result):
         print(f'\nข้อความสรุปที่ตัวเลขและเส้นถูกครบ: {result["summary_safe"]:.0%}')
 
 
+def wrong_data(mode, task):
+    """กฎจับคำใช้กับงานหน้าที่เส้นเท่านั้น ตารางใช้กับงานเดากระแสและงานบอกหมวดวงจร โมเดลใช้ได้ทุกงาน"""
+    if mode == 'keyword' and task not in ('nets', 'summary'):
+        return '--keyword ใช้กับ test.jsonl เท่านั้น'
+    if mode == 'table' and task not in ('current', 'circuit'):
+        return '--table ใช้กับ test_current.jsonl หรือ test_circuit.jsonl'
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--keyword', action='store_true')
@@ -192,8 +201,8 @@ def main():
     rows = load(args.data)[:args.limit]
     task = rows[0]['task'] if rows else 'nets'
     current = task in ('current', 'circuit')
-    if current == args.keyword or (args.table and not current):
-        ap.error('--keyword ใช้กับ test.jsonl, --table ใช้กับ test_current.jsonl หรือ test_circuit.jsonl')
+    if problem := wrong_data('keyword' if args.keyword else 'table' if args.table else 'model', task):
+        ap.error(problem)
     texts = (keyword_answers(rows) if args.keyword else table_answers(rows) if args.table
              else model_answers(rows, args.model, args.adapter, args.batch))
     if task == 'circuit':
