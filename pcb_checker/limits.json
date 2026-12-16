@@ -12,5 +12,8 @@
   "min_narrow_length_mm": 1.0,
   "narrow_ratio": 0.5,
   "wiring_off": [],
-  "volt_tolerance": 0.05
+  "volt_tolerance": 0.05,
+  "place_good_mm": 5,
+  "place_ok_mm": 15,
+  "place_switch_mm": 10
 }

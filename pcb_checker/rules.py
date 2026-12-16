@@ -29,6 +29,9 @@ class Limits:
     narrow_ratio: float          # เส้นไฟที่แคบกว่าสัดส่วนนี้ของความกว้างส่วนใหญ่ ถือว่าแคบผิดปกติ
     wiring_off: list = field(default_factory=list)  # กฎตรวจการต่อวงจรที่ปิดไว้ เพราะเตือนผิดบ่อย
     volt_tolerance: float = .05  # แรงดันจากสูตรห่างจากชื่อเส้นได้เท่านี้ (สัดส่วน) ถือว่าตรง
+    place_good_mm: float = 5     # C ข้าง IC ไม่เกินนี้ = ใกล้ดี
+    place_ok_mm: float = 15      # C ข้าง IC ไม่เกินนี้ = พอใช้ (ผ่าน) เกินนี้เตือน
+    place_switch_mm: float = 10  # ไดโอด/ตัวเหนี่ยวนำของตัวแปลงไฟแบบสวิตชิ่ง เกินนี้เตือน
 
     @classmethod
     def load(cls, path=Path(__file__).with_name('limits.json')):
