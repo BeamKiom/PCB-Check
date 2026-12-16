@@ -174,10 +174,16 @@ def main():
     boards = load_boards()
     out = build(boards)
     current = current_rows(boards, random.Random(SEED + 1), Table.load())
+    from dataset.circuits import Labels, circuit_rows, write_review
+    circuit = circuit_rows(boards, random.Random(SEED + 3), Labels.load())  # rng แยก ข้อมูลงานเดิมจึงไม่เปลี่ยน
     for name in ('train', 'val'):
-        out[name] += current[name]
+        out[name] += current[name] + circuit[name]
         random.Random(SEED + 2).shuffle(out[name])
     out['test_current'] = current['test']
+    out['test_circuit'] = circuit['test']
+    review = DATA / 'test_circuit_review.csv'
+    if not review.exists():  # ไม่เขียนทับไฟล์ที่ผู้ใช้อาจกำลังตรวจอยู่
+        write_review(circuit['test'], review)
     for name, rows in out.items():
         path = DATA / f'{name}.jsonl'
         text = ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
