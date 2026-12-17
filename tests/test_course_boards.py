@@ -42,3 +42,49 @@ def test_design_without_pads_says_so():
     with pytest.raises(DesignReadError, match='ไม่มีอุปกรณ์') as e:
         _offset(Board([], []), Design())
     assert '.json' not in str(e.value)
+
+
+def test_gnd_named_net_stays_ground_even_if_model_says_power(monkeypatch):
+    monkeypatch.setattr(interpret, 'ask', lambda m, timeout=60: json.dumps({'1': 'power', '2': 'power'}))
+    roles, _ = interpret.net_roles([('GNDREF', []), ('Net-(J3-Pin_2)', [])])
+    assert roles == ['ground', 'power']
+
+
+# ---------- ข้อ 3: 555 และ LM317 ที่มีตัวต้านทานปรับค่า (ค่าจากบอร์ดจริงของผู้ใช้) ----------
+from test_circuits import board, found  # noqa: E402
+
+NE555 = {'1': ('GND', 'GND'), '2': ('THR', 'TR'), '3': ('OUT', 'Q'), '4': ('VCC', 'R'), '5': ('CV', 'CV'),
+         '6': ('THR', 'THR'), '7': ('DIS', 'DIS'), '8': ('VCC', 'VCC')}
+
+
+def test_555_with_pot_in_series_gives_frequency_range():
+    """บอร์ด amplifier: Rb = R2 4.3k + RV1 0–100k, C เขียนเป็นรหัส C103"""
+    nets, roles = board(('U1', 'NE555P', NE555), ('R1', '1k ohm 1w', {'1': 'VCC', '2': 'DIS'}),
+                        ('RV1', '100k ohm', {'1': 'MID', '2': 'DIS', '3': 'unconnected-(RV1-Pad3)'}),
+                        ('R2', '4.3k ohm 1w', {'1': 'MID', '2': 'THR'}), ('C1', 'C103 (0.01 uF)', {'1': 'THR', '2': 'GND'}))
+    f = found(nets, roles, 'U1')
+    assert f.calc is not None, f.note
+    assert '687 Hz' in f.calc.text and '15 kHz' in f.calc.text and 'RV1' in f.calc.text
+    assert {'R1', 'R2', 'RV1', 'C1'} <= set(f.parts)
+
+
+def test_555_pwm_with_diodes_and_pot():
+    """บอร์ด motor: ชาร์จผ่าน D1 คายผ่าน D2 แกนกลาง RV1 ต่อ THR ความถี่คงที่ ปรับ duty ได้"""
+    nets, roles = board(('U1', 'NE555P', NE555), ('R1', '4.7K', {'1': 'VCC', '2': 'DIS'}),
+                        ('D1', '1N4148', {'2': ('DIS', 'A'), '1': ('N1', 'K')}),
+                        ('D2', '1N4148', {'1': ('DIS', 'K'), '2': ('N2', 'A')}),
+                        ('RV1', 'R 50K', {'3': 'N1', '1': 'N2', '2': 'THR'}), ('C1', '1nF', {'1': 'THR', '2': 'GND'}))
+    f = found(nets, roles, 'U1')
+    assert f.calc is not None, f.note
+    assert 'PWM' in f.name and '26.3 kHz' in f.calc.text and '9%' in f.calc.text
+    assert f.calc.value == pytest.approx(1.44 / (54700 * 1e-9), rel=1e-3)
+
+
+def test_lm317_with_rheostat_gives_voltage_range():
+    """บอร์ด power_15v: R2 200 Ω (OUT–ADJ), RV1 5K ต่อแบบปรับค่า (ADJ–GND)"""
+    nets, roles = board(('U1', 'LM317', {'1': ('ADJ', 'ADJ'), '2': ('OUT', 'VO'), '3': ('IN', 'VI')}),
+                        ('R2', '200 ohm 1W', {'1': 'OUT', '2': 'ADJ'}),
+                        ('RV1', '5K', {'3': 'ADJ', '2': 'GND', '1': 'unconnected-(RV1-Pad1)'}))
+    f = found(nets, roles, 'U1')
+    assert f.calc is not None, f.note
+    assert '1.25' in f.calc.text and '32.5 V' in f.calc.text

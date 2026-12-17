@@ -11,6 +11,9 @@ from .values import nearest_e24, parse_value, volts_from_name
 
 GROUND = re.compile(r'^(GND|AGND|DGND|PGND|SGND|VSS|0V|GNDA|GNDD)\b', re.I)
 LED_REF = re.compile(r'^LED\d', re.I)
+POT_REF = re.compile(r'^(RV|VR|POT|P)\d', re.I)
+DIODE_REF = re.compile(r'^D\d', re.I)
+UNCONNECTED = re.compile(r'^unconnected[-_(]', re.I)
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,62 @@ class _Board:
                     return ref, value, other
         return None
 
+    def pins_of(self, ref):
+        return self.by_ref.get(ref, [])
+
+    def _elements(self):
+        """ตัวต้านทานระหว่างสองเส้น: [(refs, ต่ำสุด, สูงสุด, ข้อความ, เส้น a, เส้น b)] ทั้ง R และ RV ที่ต่อแบบปรับค่า"""
+        out = []
+        for ref, value, nets in self.two_pin('R'):
+            v, t = _read((ref, value, None), 'ohm')
+            if v is not None:
+                a, b = sorted(nets)
+                out.append(((ref,), v, v, t, a, b))
+        for ref, pins in self.by_ref.items():
+            if not POT_REF.match(ref):
+                continue
+            v, _ = _read((ref, pins[0][0].value, None), 'ohm')
+            ends = {p.number: n for p, n in pins if p.number in ('1', '3')}
+            wiper = next((n for p, n in pins if p.number == '2'), None)
+            if v is None or wiper is None:
+                continue
+            used = {k: n for k, n in ends.items() if not UNCONNECTED.match(n)}
+            if len(used) == 1:  # ต่อแบบปรับค่า (rheostat): แกนกลางกับปลายข้างเดียว
+                a, b = sorted((wiper, *used.values()))
+                out.append(((ref,), 0.0, v, f'{ref} 0–{fmt(v, "Ω")}', a, b))
+            elif len(used) == 2 and len(set(used.values())) == 2:
+                e1, e3 = used['1'], used['3']
+                if wiper in (e1, e3):  # ปลายข้างหนึ่งต่อกับแกนกลาง = ปรับค่าเหมือนกัน
+                    a, b = sorted((e1, e3))
+                    out.append(((ref,), 0.0, v, f'{ref} 0–{fmt(v, "Ω")}', a, b))
+        return out
+
+    def resist(self, a, b):
+        """ความต้านทานจากเส้น a ไปเส้น b ต่ออนุกรมได้ไม่เกิน 2 ตัว ผ่านเส้นกลางที่มีแค่สองขา
+        คืน (ต่ำสุด, สูงสุด, ข้อความ, (ref...)) หรือ None   b='GND' คือกราวด์ใดก็ได้"""
+        hit = lambda n: n == b or (b == 'GND' and self.ground(n))
+        elements = self._elements()
+        for refs, lo, hi, text, x, y in elements:
+            if a in (x, y) and hit(y if x == a else x):
+                return lo, hi, text, refs
+        count = {}
+        for refs, *_, x, y in elements:
+            for n in (x, y):
+                count[n] = count.get(n, 0) + 1
+        for r1, lo1, hi1, t1, x1, y1 in elements:
+            if a not in (x1, y1):
+                continue
+            mid = y1 if x1 == a else x1
+            if len(self.pins_on(mid)) != 2:
+                continue
+            for r2, lo2, hi2, t2, x2, y2 in elements:
+                if r2 != r1 and mid in (x2, y2) and hit(y2 if x2 == mid else x2):
+                    return lo1 + lo2, hi1 + hi2, f'{t1} + {t2}', r1 + r2
+        return None
+
+    def pins_on(self, net):
+        return [p for pins in self.by_ref.values() for p, n in pins if n == net]
+
     def others(self, prefix, a, exclude=()):
         """อุปกรณ์บนเส้น a ที่อีกขาไม่ลงกราวด์"""
         return [(ref, value, next(iter(nets - {a}))) for ref, value, nets in self.two_pin(prefix)
@@ -137,6 +196,14 @@ def _read(part, unit):
         return None, None
     ref, value, _ = part
     v = parse_value(value, unit)
+    if v is None:  # ค่าแบบ KiCad เช่น 'R 50K', 'R Trim 5k', 'C103 (0.01 uF)'
+        for piece in [*re.findall(r'\(([^)]*)\)', value or ''), *reversed((value or '').split())]:
+            v = parse_value(piece, unit)
+            if v is not None:
+                break
+        code = re.fullmatch(r'C?(\d)(\d)(\d)', (value or '').split()[0]) if unit == 'farad' and v is None and value else None
+        if code:
+            v = (int(code[1]) * 10 + int(code[2])) * 10 ** int(code[3]) * 1e-12
     return (v, f'{ref} {fmt(v, "Ω" if unit == "ohm" else "F")}') if v is not None else (None, f'อ่านค่า {ref} ({value or "ว่าง"}) ไม่ได้')
 
 
@@ -180,10 +247,16 @@ def _lm317(entry, b, nets, value, tol):
         return None, (), 'ไม่รู้ขา OUT/ADJ'
     top = b.between('R', nets['out'], nets['adj'])
     bottom = b.between('R', nets['adj'], 'GND')
-    if not top or not bottom:
+    if top and bottom:
+        # LM317: Vout = Vref(1 + R2/R1) โดย R2 คือ ADJ–GND, R1 คือ OUT–ADJ (กลับด้านกับขา FB ของตัวสวิตชิ่ง)
+        return _divider(entry, b, bottom, top, nets['out'], tol, entry['params']['vref'])
+    top, bottom = b.resist(nets['out'], nets['adj']), b.resist(nets['adj'], 'GND')
+    if not top or not bottom or top[0] <= 0:
         return None, (), 'หาตัวต้านทาน OUT–ADJ และ ADJ–GND ไม่ครบ'
-    # LM317: Vout = Vref(1 + R2/R1) โดย R2 คือ ADJ–GND, R1 คือ OUT–ADJ (กลับด้านกับขา FB ของตัวสวิตชิ่ง)
-    return _divider(entry, b, bottom, top, nets['out'], tol, entry['params']['vref'])
+    vref = entry['params']['vref']
+    lo, hi = vref * (1 + bottom[0] / top[1]), vref * (1 + bottom[1] / top[0])
+    text = f'{top[2]} (OUT–ADJ), {bottom[2]} (ADJ–GND) → แรงดันออกปรับได้ ≈ {_span(lo, hi, "V")} ({nets["out"]})'
+    return Calc(text, None, 'V'), (*top[3], *bottom[3]), ''
 
 
 def _feedback(entry, b, nets, value, tol):
@@ -197,6 +270,10 @@ def _feedback(entry, b, nets, value, tol):
     return _divider(entry, b, top, bottom, top[2], tol, entry['params']['vref'])
 
 
+def _span(lo, hi, unit):
+    return fmt(lo, unit) if math.isclose(lo, hi, rel_tol=1e-6) else f'{fmt(lo, unit)} – {fmt(hi, unit)}'
+
+
 def _555(entry, b, nets, value, tol):
     if not {'thr', 'trig', 'dis', 'vcc'} <= set(nets):
         return None, (), 'ไม่รู้ขา THR/TRIG/DIS/VCC', entry['name']
@@ -204,31 +281,90 @@ def _555(entry, b, nets, value, tol):
     cap = b.between('C', thr, 'GND')
     c, tc = _read(cap, 'farad')
     if thr == trig and dis != thr:
-        ra, rb = b.between('R', vcc, dis), b.between('R', dis, thr)
-        (va, ta), (vb, tb) = _read(ra, 'ohm'), _read(rb, 'ohm')
+        ra, rb = b.resist(vcc, dis), b.resist(dis, thr)
         name = 'วงจรกำเนิดความถี่ 555 (astable)'
+        if ra and not rb and cap:
+            pwm = _pwm(b, dis, thr)
+            if pwm:
+                return _555_pwm(ra, pwm, c, tc, cap)
         if not (ra and rb and cap):
             return None, (), 'หา Ra (VCC–DIS), Rb (DIS–THR) หรือ C (THR–GND) ไม่ครบ', name
-        if None in (va, vb, c):
-            return None, (), next(t for t in (ta, tb, tc) if t.startswith('อ่าน')), name
-        if not (va + 2 * vb > 0 and c > 0):
+        if c is None:
+            return None, (), tc, name
+        if not (ra[1] + 2 * rb[1] > 0 and c > 0):
             return None, (), 'ค่า R หรือ C เป็นศูนย์ คำนวณความถี่ไม่ได้', name
-        f = 1.44 / ((va + 2 * vb) * c)
-        duty = (va + vb) / (va + 2 * vb)
-        return Calc(f'Ra {ta}, Rb {tb}, C {tc} → ≈ {fmt(f, "Hz")}, duty ≈ {duty:.0%}', f, 'Hz'), (ra[0], rb[0], cap[0]), '', name
+        freq = lambda va, vb: 1.44 / ((va + 2 * vb) * c) if va + 2 * vb > 0 else math.inf
+        duty = lambda va, vb: (va + vb) / (va + 2 * vb) if va + 2 * vb > 0 else 1
+        f_lo, f_hi = freq(ra[1], rb[1]), freq(ra[0], rb[0])
+        used = (*ra[3], *rb[3], cap[0])
+        if math.isclose(f_lo, f_hi, rel_tol=1e-6):
+            text = f'Ra {ra[2]}, Rb {rb[2]}, C {tc} → ≈ {fmt(f_lo, "Hz")}, duty ≈ {duty(ra[0], rb[0]):.0%}'
+            return Calc(text, f_lo, 'Hz'), used, '', name
+        if math.isinf(f_hi):
+            return None, used, 'ตัวต้านทานปรับค่าหมุนสุดแล้วเหลือ 0 Ω คำนวณความถี่สูงสุดไม่ได้', name
+        text = f'Ra {ra[2]}, Rb {rb[2]}, C {tc} → ปรับได้ ≈ {_span(f_lo, f_hi, "Hz")}'
+        return Calc(text, None, 'Hz'), used, '', name
     if thr == dis and trig != thr:
-        r = b.between('R', vcc, thr)
-        v, t = _read(r, 'ohm')
+        r = b.resist(vcc, thr)
         name = 'วงจรตั้งเวลา 555 (monostable)'
         if not (r and cap):
             return None, (), 'หา R (VCC–THR) หรือ C (THR–GND) ไม่ครบ', name
-        if None in (v, c):
-            return None, (), next(x for x in (t, tc) if x.startswith('อ่าน')), name
-        if not (v > 0 and c > 0):
+        if c is None:
+            return None, (), tc, name
+        if not (r[0] > 0 and c > 0):
             return None, (), 'ค่า R หรือ C เป็นศูนย์ คำนวณช่วงเวลาไม่ได้', name
-        width = 1.1 * v * c
-        return Calc(f'R {t}, C {tc} → ช่วงเวลา ≈ {fmt(width, "s")}', width, 's'), (r[0], cap[0]), '', name
+        lo, hi = 1.1 * r[0] * c, 1.1 * r[1] * c
+        width = lo if math.isclose(lo, hi, rel_tol=1e-6) else None
+        return Calc(f'R {r[2]}, C {tc} → ช่วงเวลา ≈ {_span(lo, hi, "s")}', width, 's'), (*r[3], cap[0]), '', name
     return None, (), 'ต่อขาแบบที่ไม่ใช่ astable หรือ monostable มาตรฐาน', entry['name']
+
+
+def _pwm(b, dis, thr):
+    """555 แบบ PWM: ไดโอดสองตัวจากขา DIS (ตัวหนึ่งหันออก ตัวหนึ่งหันเข้า) ไปปลายสองข้างของตัวต้านทานปรับค่า
+    ที่แกนกลางต่อขา THR คืน (ref ไดโอด, ref RV, ค่า RV) หรือ None"""
+    out_to, in_from = {}, {}
+    for ref, pins in b.by_ref.items():
+        if not DIODE_REF.match(ref) or len(pins) != 2:
+            continue
+        side = {_diode_end(p): n for p, n in pins}
+        if side.get('a') == dis and side.get('k'):
+            out_to[side['k']] = ref
+        elif side.get('k') == dis and side.get('a'):
+            in_from[side['a']] = ref
+    for ref, pins in b.by_ref.items():
+        if not POT_REF.match(ref):
+            continue
+        at = {p.number: n for p, n in pins}
+        if at.get('2') != thr:
+            continue
+        for x, y in ((at.get('1'), at.get('3')), (at.get('3'), at.get('1'))):
+            if x in out_to and y in in_from:
+                v, _ = _read((ref, pins[0][0].value, None), 'ohm')
+                if v:
+                    return (out_to[x], in_from[y]), ref, v
+    return None
+
+
+def _diode_end(pin):
+    func = _clean(pin.func)
+    if func in ('A', 'ANODE', '+'):
+        return 'a'
+    if func in ('K', 'CATHODE', 'C', '-'):
+        return 'k'
+    return {'1': 'k', '2': 'a'}.get(pin.number)  # footprint ไดโอดทั่วไป: ขา 1 แคโทด
+
+
+def _555_pwm(ra, pwm, c, tc, cap):
+    diodes, pot, rv = pwm
+    name = 'วงจร PWM 555 (ปรับ duty ด้วยไดโอดและตัวต้านทานปรับค่า)'
+    if c is None:
+        return None, (), tc, name
+    # ชาร์จผ่าน Ra + ส่วนหนึ่งของ RV คายผ่านส่วนที่เหลือ รวมหนึ่งรอบคงที่ (ไม่คิดแรงดันตกที่ไดโอด)
+    f = 1.44 / ((ra[0] + rv) * c)
+    low, high = ra[0] / (ra[0] + rv), 1.0
+    text = (f'Ra {ra[2]}, {pot} {fmt(rv, "Ω")} ผ่าน {diodes[0]}/{diodes[1]}, C {tc} → ≈ {fmt(f, "Hz")} '
+            f'ปรับ duty ได้ ≈ {low:.0%}–{high:.0%} (ยังไม่คิดแรงดันตกที่ไดโอด)')
+    return Calc(text, f, 'Hz'), (*ra[3], *diodes, pot, cap[0]), '', name
 
 
 def _tp4056(entry, b, nets, value, tol):
@@ -301,7 +437,7 @@ def board_line(found):
     for f in found:
         if is_indicator_led(f):
             continue
-        extra = f' {fmt(f.calc.value, "V")}' if f.calc and f.calc.unit == 'V' else ''
+        extra = f' {fmt(f.calc.value, "V")}' if f.calc and f.calc.unit == 'V' and f.calc.value is not None else ''
         items.append(f'{f.name}{extra} ({f.ref} {f.value})')
     if leds:
         items.append(f'ไฟแสดงสถานะ LED {len(leds)} ดวง')

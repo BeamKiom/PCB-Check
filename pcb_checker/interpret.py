@@ -35,7 +35,8 @@ def ask(messages, timeout=60):
         return None
 
 
-UNCONNECTED = re.compile(r'^unconnected[-_(]', re.I)  # KiCad ตั้งชื่อนี้ให้ขาที่ไม่ได้ต่ออะไร
+UNCONNECTED = re.compile(r'^unconnected[-_(]', re.I)
+SURE_GROUND = re.compile(r'^[ADPS]?GND', re.I)  # KiCad ตั้งชื่อนี้ให้ขาที่ไม่ได้ต่ออะไร
 
 
 def net_roles(nets):
@@ -50,7 +51,8 @@ def net_roles(nets):
         got = (parse_roles(text, len(part), partial=True) if text else None) or [None] * len(part)
         by_model += sum(r is not None for r in got)
         for (name, _), role in zip(part, got):
-            roles[name] = role or keyword_rule(name)
+            # ชื่อขึ้นต้นด้วย GND (เช่น GNDREF ของ KiCad) เป็นกราวด์แน่นอน ไม่เชื่อโมเดลถ้าตอบอย่างอื่น
+            roles[name] = 'ground' if SURE_GROUND.match(name) else role or keyword_rule(name)
     return [roles.get(name, 'signal') for name, _ in nets], by_model
 
 
