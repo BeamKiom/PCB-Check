@@ -13,6 +13,8 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from pcb_checker.circuits import CircuitTable, board_line, find_circuits, is_indicator_led
@@ -21,6 +23,7 @@ from pcb_checker.interpret import guess_circuits, guess_currents, net_roles, sum
 from pcb_checker.llm_format import facts, ic_items
 from pcb_checker.parts import Table
 from pcb_checker.placement import check_placement
+from pcb_checker.reroute import ROUTE_LOCK
 from pcb_checker.rules import Limits
 from pcb_checker.wiring import check_wiring
 
@@ -32,9 +35,15 @@ WORKERS = threading.BoundedSemaphore(2)  # งานหนักพร้อม�
 TABLE = Table.load()
 CIRCUITS = CircuitTable.load()
 NO_DESIGN = 'การต่อวงจร: ไม่ได้แนบไฟล์โปรเจกต์'
-FIX_WARNING = ('ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้แก้ตามรูปนี้ด้วย\n'
-               'เว็บตรวจ PCB ขยายเฉพาะเส้นไฟที่แคบเกินกระแส ไม่ได้ขยับอุปกรณ์หรือเส้นอื่น\n'
-               'ควรเปิดดูใน Gerber viewer และตรวจกติกาของโรงงานก่อนสั่งผลิต\n')
+FIX_WARNING = {
+    'widened': ('ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้แก้ตามรูปนี้ด้วย\n'
+                'เว็บตรวจ PCB ขยายเฉพาะเส้นไฟที่แคบเกินกระแส ไม่ได้ขยับอุปกรณ์หรือเส้นอื่น\n'
+                'ควรเปิดดูใน Gerber viewer และตรวจกติกาของโรงงานก่อนสั่งผลิต\n'),
+    'rerouted': ('ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้ลากเส้นตามรูปนี้ด้วย\n'
+                 'เว็บตรวจ PCB จัดเส้นใหม่ทั้งบอร์ดด้วย Freerouting โดยไม่ได้ขยับอุปกรณ์ เส้นทางจึงต่างจากเดิมทั้งหมด\n'
+                 'ควรเปิดดูใน Gerber viewer ไล่ดูทุกเส้น และตรวจกติกาของโรงงานก่อนสั่งผลิต\n'),
+}
+ROUTE_WAIT = 120  # วินาที รอคนที่จัดเส้นอยู่ก่อน
 CIRCUIT_FAILED = 'ชื่อวงจรและระยะวาง: ตรวจไม่สำเร็จในบอร์ดนี้'
 
 app = FastAPI(title='PCB Checker', docs_url=None, redoc_url=None, openapi_url=None)
@@ -51,6 +60,10 @@ class Rail(BaseModel):
 
 class CheckRequest(BaseModel):
     rails: list[Rail] = Field(default=[], max_length=200)
+
+
+class RerouteRequest(CheckRequest):
+    layer: Literal['bottom', 'top']
 
 
 def forget_old():
@@ -152,7 +165,7 @@ def upload(gerber: UploadFile = File(), design: UploadFile | None = File(default
             'roles_by': 'model' if nets and by_model == len(nets) else 'mixed' if by_model else 'rules',
             'has_design': info['has_design'], 'guesses': guesses, 'capacity': capacity,
             'advice': advice, 'advice_skipped': advice_skipped,
-            'circuits': circuits, 'board_line': line, 'placement_ok': placement_ok}
+            'circuits': circuits, 'board_line': line, 'placement_ok': placement_ok, 'reroute': info['reroute']}
 
 
 def _circuits(info, roles):
@@ -198,9 +211,25 @@ def _check_result(report, skipped, caps):
 def widen(key: str, body: CheckRequest):
     """ปุ่ม A (spec 4.4): ให้โหลดไฟล์ได้ก็ต่อเมื่อตรวจซ้ำผ่าน"""
     record = _board(key)
-    done, problems, saved, drawing, rails, checked = _run(jobs.widen_board, record['board'], _rails(body))
-    ok = not problems
-    download = _save({'fix': done.zip_bytes, 'name': record['name']}) if ok else None
+    return _fix_result(record, 'widened', *_run(jobs.widen_board, record['board'], _rails(body)))
+
+
+@app.post('/api/boards/{key}/reroute')
+def reroute(key: str, body: RerouteRequest):
+    """ปุ่ม B (spec 4.4): Freerouting ใช้ CPU หนัก จึงจัดเส้นได้ทีละงาน"""
+    record = _board(key)
+    if not ROUTE_LOCK.acquire(timeout=ROUTE_WAIT):
+        raise HTTPException(503, 'มีคนจัดเส้นอยู่ ลองใหม่อีกสักครู่')
+    try:
+        out = _run(jobs.reroute_board, record['board'], _rails(body), body.layer)
+    finally:
+        ROUTE_LOCK.release()
+    return {**_fix_result(record, 'rerouted', *out), 'unrouted': out[0].unrouted}
+
+
+def _fix_result(record, kind, done, problems, saved, drawing, rails, checked):
+    ok = not problems and done.zip_bytes is not None
+    download = _save({'fix': done.zip_bytes, 'name': record['name'], 'kind': kind}) if ok else None
     return {'ok': ok, 'problems': problems, 'download': download, 'untouched': done.untouched,
             'changed': [asdict(c) for c in done.changed], 'short': [{**asdict(s), 'box': [round(float(v), 3) for v in s.box]} for s in done.short],
             'id': _save({'board': saved, 'name': record['name']}) if saved else None,
@@ -219,10 +248,11 @@ def fixed_zip(key: str):
     with zipfile.ZipFile(io.BytesIO(record['fix'])) as old, zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as new:
         for info in old.infolist():
             new.writestr(info.filename, old.read(info.filename))
-        new.writestr('อ่านก่อน.txt', FIX_WARNING.encode('utf-8'))
-    name = quote(f'{record["name"]}-widened.zip')
+        kind = record.get('kind', 'widened')
+        new.writestr('อ่านก่อน.txt', FIX_WARNING[kind].encode('utf-8'))
+    name = quote(f'{record["name"]}-{kind}.zip')
     return Response(buf.getvalue(), media_type='application/zip',
-                    headers={'Content-Disposition': f"attachment; filename=\"widened.zip\"; filename*=UTF-8''{name}"})
+                    headers={'Content-Disposition': f"attachment; filename=\"{kind}.zip\"; filename*=UTF-8''{name}"})
 
 
 app.mount('/', StaticFiles(directory=Path(__file__).with_name('static'), html=True))

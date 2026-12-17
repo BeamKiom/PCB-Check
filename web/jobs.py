@@ -13,6 +13,7 @@ from pcb_checker.easyeda import DesignReadError, apply_design, read_design
 from pcb_checker.kicad import read_kicad
 from pcb_checker.reader import BoardReadError, read_board
 from pcb_checker.rules import Limits, capacity, check_board
+from pcb_checker.reroute import freerouting_cmd, read_layout, reroute, reroute_options
 from pcb_checker.widen import verify_widened, widen
 
 MAX_FILES, MAX_UNPACKED = 100, 100 * 2**20
@@ -76,16 +77,19 @@ def open_board(gerber, design=None):
         path = Path(tmp) / 'gerber.zip'
         path.write_bytes(gerber)
         board = read_board(path)
-        board.gerber_zip, board.design = gerber, None  # เก็บไว้ใช้ตอนขยายเส้น ไม่ส่งกลับให้ผู้ใช้
+        board.gerber_zip, board.design, board.layout = gerber, None, None  # เก็บไว้ใช้ตอนแก้ ไม่ส่งกลับให้ผู้ใช้
         if design:
             kicad = design.removeprefix(b'\xef\xbb\xbf').lstrip()[:20].startswith(b'(kicad_pcb')  # ดูจากเนื้อไฟล์ ไม่ดูชื่อไฟล์
             path = Path(tmp) / ('design.kicad_pcb' if kicad else 'design.json')
             path.write_bytes(design)
             board.design = read_kicad(path) if kicad else read_design(path)
             apply_design(board, board.design)
+            if not kicad:
+                board.layout = read_layout(design)
     limits = Limits.load()
     caps = {n: c for n in board.net_names if (c := capacity(board, n, limits))}
-    info = {'has_design': bool(design), 'capacity': caps, 'pins': board.net_pins, 'boxes': board.part_boxes}
+    info = {'has_design': bool(design), 'capacity': caps, 'pins': board.net_pins, 'boxes': board.part_boxes,
+            'reroute': reroute_options(board, board.layout) if board.layout and freerouting_cmd() else None}
     return pickle.dumps(board), _drawing(board), _nets(board), info
 
 
@@ -158,17 +162,42 @@ def widen_board(saved, rails):
     if not done.changed:
         return done, ['ไม่มีท่อนไหนที่ขยายได้'], None, None, [], None
     problems = verify_widened(board, done.zip_bytes, board.design, done, limits)
+    return (done, problems, *_after(board, done.zip_bytes, rails))
+
+
+def reroute_board(saved, rails, layer):
+    """ปุ่ม B: จัดเส้นใหม่ทั้งบอร์ดด้วย Freerouting แล้วตรวจซ้ำ คืนรูปแบบเดียวกับ widen_board (Rerouted แทน Widened)"""
+    board = pickle.loads(saved)
+    cmd = freerouting_cmd()
+    if board.layout is None or cmd is None:
+        raise JobError('จัดเส้นใหม่ได้เฉพาะบอร์ดที่แนบไฟล์โปรเจกต์ EasyEDA (.json) และเครื่องนี้มี Freerouting')
+    opts = reroute_options(board, board.layout)
+    if opts['reason']:
+        raise JobError(opts['reason'])
+    if layer not in opts['layers']:
+        raise JobError(opts['blocked'].get(layer, 'เลือกชั้นนี้ไม่ได้'))
+    for r in rails:
+        board.group_names.update(dict.fromkeys(r['groups'], r['name']))
+    done = reroute(board.gerber_zip, board, board.design, board.layout, {r['name']: r['amps'] for r in rails if r['amps']},
+                   layer, Limits.load(), cmd)
+    if done.zip_bytes is None:
+        return done, done.problems, None, None, [], None
+    return (done, [], *_after(board, done.zip_bytes, rails))
+
+
+def _after(board, zip_bytes, rails):
+    """เปิดบอร์ดที่แก้แล้ว ย้ายเส้นไฟไปกลุ่มใหม่ แล้วตรวจทั้งบอร์ด คืน (board แบบ pickle, ภาพ, เส้นไฟใหม่, ผล check)"""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'gerber.zip'
-        path.write_bytes(done.zip_bytes)
+        path.write_bytes(zip_bytes)
         new = read_board(path)
-    new.gerber_zip, new.design = done.zip_bytes, board.design
+    new.gerber_zip, new.design, new.layout = zip_bytes, board.design, board.layout
     apply_design(new, board.design)
     moved = _group_map(board, new)
     new_rails = [{**r, 'groups': sorted({moved[g] for g in r['groups'] if g in moved})} for r in rails]
     new_rails = [r for r in new_rails if r['groups']]
     saved_new = pickle.dumps(new)
-    return done, problems, saved_new, _drawing(new), new_rails, check(saved_new, new_rails)
+    return saved_new, _drawing(new), new_rails, check(saved_new, new_rails)
 
 
 def _group_map(old, new):

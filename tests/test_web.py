@@ -336,3 +336,83 @@ def test_download_key_is_not_a_board(power_supply):
     key = client.post(f'/api/boards/{b["id"]}/widen', json=_vin_rails(b)).json()['download']
     assert client.post(f'/api/boards/{key}/check', json=_vin_rails(b)).status_code == 404
     assert client.post(f'/api/boards/{key}/widen', json=_vin_rails(b)).status_code == 404
+
+
+# ---- ปุ่ม B: จัดเส้นใหม่ทั้งบอร์ด ----
+from pcb_checker import reroute as rr  # noqa: E402
+
+
+def _track(layer, w, net, *pts):
+    return f'TRACK~{w / U}~{layer}~{net}~' + ' '.join(f'{OX + x / U} {OY - y / U}' for x, y in pts) + '~g~0'
+
+
+@pytest.fixture
+def routable(power_supply, tmp_path, monkeypatch):
+    """power_supply ที่ไฟล์โปรเจกต์มีลายเดิมตรงกับ Gerber และเครื่องมี Freerouting"""
+    design = json.loads(power_supply['design'][1])
+    design['shape'] += [_track('1', 2, 'VIN', (5, 5), (15, 5)), _track('1', 1, 'GND', (5, 10), (15, 10))]
+    exe = tmp_path / 'freerouting.exe'
+    exe.write_bytes(b'')
+    monkeypatch.setenv('PCB_FREEROUTING', str(exe))
+    monkeypatch.setattr(jobs, 'run', lambda job, *args, **kw: job(*args))  # ให้ monkeypatch มีผลใน process เดียวกัน
+    return {**power_supply, 'design': ('d.json', json.dumps(design).encode())}
+
+
+def _ses(*wires):
+    """wires: (กว้าง, [(x, y)] mm ของบอร์ดทดสอบ, ชื่อแทน) ชื่อแทนเรียงตามชื่อเส้น: N1 = +5V, N2 = GND, N3 = VIN"""
+    c = lambda x, y: f'{(x + OX * U) * 10000:.0f} {(y - OY * U) * 10000:.0f}'
+    body = '\n'.join(f'(net {n} (wire (path B.Cu {w * 10000:.0f} ' + ' '.join(c(*p) for p in pts) + ')))'
+                     for w, pts, n in wires)
+    return f'(session b (routes (resolution um 10) (network_out\n{body})))'
+
+
+ROUTED = [(2.1, [(5, 5), (15, 5)], 'N3'), (1.0, [(5, 10), (15, 10)], 'N2')]
+
+
+def test_upload_reports_reroute_options(routable):
+    r = client.post('/api/boards', files=routable).json()
+    assert r['reroute'] == {'layers': ['bottom', 'top'], 'default': 'top', 'blocked': {}, 'reason': None}
+
+
+def test_reroute_hidden_without_freerouting(routable, monkeypatch):
+    monkeypatch.delenv('PCB_FREEROUTING')
+    assert client.post('/api/boards', files=routable).json()['reroute'] is None
+    assert client.post('/api/boards', files={'gerber': routable['gerber']}).json()['reroute'] is None
+
+
+def test_reroute_returns_new_board_and_download(routable, monkeypatch):
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: _ses(*ROUTED))
+    b = client.post('/api/boards', files=routable).json()
+    r = client.post(f'/api/boards/{b["id"]}/reroute', json={**_vin_rails(b), 'layer': 'bottom'})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert r["problems"] == [] and r["ok"] and r["unrouted"] == [] and r["download"] and r["id"], r
+    assert r['drawing']['copper'] and r['check'] is not None
+    got = client.get(f'/api/fixes/{r["download"]}')
+    assert 'rerouted' in got.headers['content-disposition']
+    note = zipfile.ZipFile(io.BytesIO(got.content)).read('อ่านก่อน.txt').decode()
+    assert 'จัดเส้นใหม่' in note
+
+
+def test_reroute_unrouted_gives_no_download(routable, monkeypatch):
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: _ses(ROUTED[0]))
+    b = client.post('/api/boards', files=routable).json()
+    r = client.post(f'/api/boards/{b["id"]}/reroute', json={**_vin_rails(b), 'layer': 'bottom'}).json()
+    assert not r['ok'] and r['download'] is None and r['unrouted'] == ['GND'] and r['problems']
+
+
+def test_reroute_blocked_layer_is_refused(routable):
+    design = json.loads(routable['design'][1])
+    design['shape'].append(_lib('U3', 'AMS1117', _pad(10, 15, '+5V', '1').replace('~8~8~11~', '~4~4~1~')))
+    b = client.post('/api/boards', files={**routable, 'design': ('d.json', json.dumps(design).encode())}).json()
+    assert 'bottom' in b['reroute']['blocked']
+    r = client.post(f'/api/boards/{b["id"]}/reroute', json={**_vin_rails(b), 'layer': 'bottom'})
+    assert r.status_code == 400 and 'U3' in r.json()['detail']
+
+
+def test_reroute_waits_for_the_one_running(routable, monkeypatch):
+    monkeypatch.setattr(web, 'ROUTE_WAIT', .1)
+    b = client.post('/api/boards', files=routable).json()
+    with rr.ROUTE_LOCK:
+        r = client.post(f'/api/boards/{b["id"]}/reroute', json={**_vin_rails(b), 'layer': 'bottom'})
+    assert r.status_code == 503 and 'จัดเส้น' in r.json()['detail']
