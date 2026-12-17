@@ -35,11 +35,18 @@ def _text_spots(p):
     if p.lib_id in ('Regulator_Linear:LM317_TO-220',):
         return (x, y - 6.35), (x, y - 3.81), None
     if p.lib_id == 'Amplifier_Operational:LM358':
-        return ((x + 2.54, y - 5.08), (x + 2.54, y - 3.3), 'left') if p.unit == 1 else ((x + 3.81, y - 2.54), (x + 3.81, y), 'left')
+        return ((x + 2.54, y - 5.08), (x + 2.54, y - 3.3), 'left') if p.unit == 1 else ((x - 3.81, y - 1.27), (x - 3.81, y + 1.27), 'right')
     if p.lib_id.startswith('Connector:'):
         side = 2.54 if p.mirror == 'y' else -2.54
         return (x - side, y - 2.54), (x - side, y + 5.08), None
-    if p.rot in (90, 270):
+    if p.lib_id == 'Device:R_Potentiometer' and p.rot in (90, 270):   # แกนกลางอยู่ด้านบน: ข้อความไว้ด้านล่าง
+        return (x, y + 3.3), (x, y + 5.1), None
+    if p.lib_id.startswith('Transistor_'):
+        return (x + 5.08, y - 1.27), (x + 5.08, y + 1.27), 'left'
+    if p.text_left:
+        return (x - 2.54, y - 1.27), (x - 2.54, y + 1.27), 'right'
+    sideways = p.lib_id.startswith(('Diode:', 'Device:LED'))   # สัญลักษณ์ที่วางแนวนอนเมื่อไม่หมุน
+    if (p.rot in (90, 270)) != sideways:   # วางแนวนอน: ข้อความบน/ล่าง
         return (x, y - 3.3), (x, y + 3.3), None
     return (x + 2.54, y - 1.27), (x + 2.54, y + 1.27), 'left'
 

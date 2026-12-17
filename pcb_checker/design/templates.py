@@ -35,6 +35,7 @@ class Part:
     rot: int = 0
     unit: int = 1
     mirror: str | None = None   # 'y' = กลับซ้ายขวา
+    text_left: bool = False     # วางชื่อ/ค่าไว้ซ้ายของอุปกรณ์ (ด้านขวามีสายผ่าน)
 
 
 @dataclass
@@ -66,8 +67,8 @@ class _B:
         self.circuit = circuit
         self.pwr = 0
 
-    def part(self, ref, lib_id, value, at, rot=0, unit=1, mirror=None):
-        self.parts.append(Part(ref, lib_id, value, FOOTPRINTS.get(lib_id, ''), mm(at), rot, unit, mirror))
+    def part(self, ref, lib_id, value, at, rot=0, unit=1, mirror=None, text_left=False):
+        self.parts.append(Part(ref, lib_id, value, FOOTPRINTS.get(lib_id, ''), mm(at), rot, unit, mirror, text_left))
 
     def pin(self, ref, number):
         sym_parts = [p for p in self.parts if p.ref == ref]
@@ -230,7 +231,7 @@ def _pwm(b, values, spec):
     b.gnd((81, 45))
     b.part('J2', 'Connector:Screw_Terminal_01x02', 'มอเตอร์', (86, 32))
     b.wire(('Q1', '2'), (81, 33), ('J2', '2'))
-    b.part('D3', 'Diode:1N5822', values['D3'], (79, 31.5), rot=270)
+    b.part('D3', 'Diode:1N5822', values['D3'], (79, 31.5), rot=270, text_left=True)
     b.wire(('D3', '2'), (81, 33))
     b.wire(('D3', '1'), (79, 28))
     b.vcc((79, 28))
@@ -308,10 +309,10 @@ def _opamp(b, values, spec):
     b.vcc((29, 37))
     b.wire(('U1', '4'), (29, 47))
     b.gnd((29, 47))
-    b.part('C1', 'Device:C', values['C1'], (33, 42))
-    b.wire(('C1', '1'), (33, 38), (29, 38))
-    b.wire(('C1', '2'), (33, 45))
-    b.gnd((33, 45))
+    b.part('C1', 'Device:C', values['C1'], (37, 42))
+    b.wire(('C1', '1'), (37, 38), (29, 38))
+    b.wire(('C1', '2'), (37, 45))
+    b.gnd((37, 45))
     b.part('J2', 'Connector:Screw_Terminal_01x02', 'สัญญาณเข้า', (28, 29), mirror='y')
     b.wire(('J2', '1'), ('U1', '3'))
     b.wire(('J2', '2'), (32, 30), (32, 32))
