@@ -343,9 +343,17 @@ function drawRails() {
       stale();
       pick(undefined);
     }});
-    const row = el('div', {className: 'rail-row'}, name, el('div', {className: 'amps'}, amps, el('span', {textContent: 'A'})), remove);
-    row.append(railInfo(r, back));
-    if (r.parts.length) row.append(el('small', {textContent: r.parts.slice(0, 4).join(', ')}));
+    const more = el('div', {className: 'rail-more', hidden: !r.open}, railInfo(r, back));
+    if (r.parts.length) more.append(el('small', {textContent: 'ต่อกับ ' + r.parts.slice(0, 4).join(', ')}));
+    const open = el('button', {type: 'button', className: 'open', textContent: '▾', ariaLabel: `รายละเอียดของ ${r.name}`,
+      ariaExpanded: !!r.open, onclick: () => {
+        r.open = !r.open;
+        more.hidden = !r.open;
+        open.ariaExpanded = r.open;
+      }});
+    const row = el('div', {className: 'rail-row'}, name, el('div', {className: 'amps'}, amps, el('span', {textContent: 'A'})), open, remove);
+    if (r.guess && !r.guess.sure && r.guessed) row.append(el('span', {className: 'unsure', textContent: '⚠ กระแสที่เดาไว้ไม่แน่ใจ ตรวจดูอีกครั้ง'}));
+    row.append(more);
     row.onfocusin = () => {
       picked = {name: r.name, rail: r, groups: r.groups};
       $('picked').hidden = true;
@@ -367,7 +375,6 @@ function railInfo(r, back) {
     const from = board.roles[r.name] === 'ground' ? 'ตามเส้นไฟที่มากที่สุด'
       : 'จาก ' + g.by.map(ref => ((board.parts[r.name] || []).find(p => p.startsWith(ref + ' (')) || ref).replace(/ \((.*)\)$/, ' $1')).join(', ');
     info.append(el('span', {className: r.guessed ? 'guess' : 'old', textContent: `คาดว่า ~${fmt(g.amps)} A (${from})`}));
-    if (!g.sure) info.append(el('span', {className: 'unsure', textContent: '⚠ ไม่แน่ใจ'}));
   }
   info.append(back);
   return info;
@@ -380,28 +387,35 @@ function drawAdvice() {
     ? 'ตรวจตามหลักทั่วไปจากไฟล์โปรเจกต์ ไม่ใช่ข้อผิดพลาดเสมอไป คลิกเพื่อดูตำแหน่ง'
     : 'ไม่พบการต่อที่ผิดหลักทั่วไป') + (board.placement_ok ? ` · ระยะวาง: ผ่าน ${board.placement_ok} คู่` : '');
   $('advice').replaceChildren(...board.advice.map(a => {
-    const b = el('button', {onclick: () => showAdvice(a, b)}, el('span', {textContent: a.text}));
+    const b = el('button', {onclick: () => showAdvice(a, b)}, el('span', {}, ...withNumbers(a.text)));
     return el('li', {}, b);
   }));
 }
 function drawCircuits() {
   $('circuits-box').hidden = !board.has_design;
   $('no-design').hidden = board.has_design;
-  $('board-line').textContent = board.board_line;
+  const known = board.circuits.filter(c => c.by !== 'model').length, guessed = board.circuits.length - known;
+  $('board-line').textContent = !board.circuits.length ? 'ไม่พบวงจรที่รู้จัก'
+    : `พบ ${board.circuits.length} วงจร` + (guessed ? ` (รู้จากตาราง ${known} · AI เดา ${guessed})` : '') + ' คลิกเพื่อดูตำแหน่ง';
   $('circuits').replaceChildren(...board.circuits.map(c => {
     const mark = c.calc?.ok === true ? '✅ ' : c.calc?.ok === false ? '⚠ ' : '';
     const b = el('button', {onclick: () => showAdvice(c, b)},
       el('span', {className: 'ref', textContent: `${c.ref} ${c.value}`}),
       el('span', {className: c.by === 'model' ? 'name guess' : 'name', textContent: (c.by === 'model' ? 'คาดว่า: ' : '') + c.name}));
-    if (c.calc) b.append(el('span', {className: 'calc', textContent: mark + c.calc.text}));
+    if (c.calc) b.append(el('span', {className: 'calc'}, mark, ...withNumbers(c.calc.text)));
     if (c.calc?.ok === true) b.append(el('span', {className: 'ok', textContent: `ตรงกับชื่อเส้น (${fmtV(c.calc.want)})`}));
-    if (c.calc?.fix) b.append(el('span', {className: 'fix', textContent: c.calc.fix}));
+    if (c.calc?.fix) b.append(el('span', {className: 'fix'}, ...withNumbers(c.calc.fix)));
     if (!c.calc && c.note) b.append(el('span', {className: 'note', textContent: 'คำนวณไม่ได้: ' + c.note}));
     if (c.by === 'model') b.append(el('span', {className: 'note', textContent: 'ชื่อนี้มาจากโมเดล ไม่ได้คำนวณสูตรให้'}));
     return el('li', {}, b);
   }));
 }
 const fmtV = v => `${+v.toFixed(2)} V`;
+// ตัวเลขที่มีหน่วยเป็นตัวหนา อ่านค่าที่สำคัญได้ทันที
+const unit = /(\d+(?:\.\d+)?\s?(?:kΩ|MΩ|Ω|mm|mA|A|V|kHz|Hz|uF|µF|nF|pF|uH|µH)(?![A-Za-z]))/;
+function withNumbers(text) {
+  return String(text).split(unit).map((part, i) => i % 2 ? el('strong', {textContent: part}) : document.createTextNode(part));
+}
 
 function showAdvice(a, button) {
   for (const b of document.querySelectorAll('#advice button, #circuits button')) b.classList.toggle('on', b === button);
@@ -430,7 +444,7 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   $('before-check').hidden = true;
   $('result-title').textContent = issues.length ? `พบ ${issues.length} เรื่อง` : 'ไม่พบปัญหาในข้อที่ตรวจ';
   $('issues').replaceChildren(...issues.map((i, n) => {
-    const b = el('button', {onclick: () => showIssue(i, b)}, el('b', {textContent: n + 1}), el('span', {textContent: i.text}));
+    const b = el('button', {onclick: () => showIssue(i, b)}, el('b', {textContent: n + 1}), el('span', {}, ...withNumbers(i.text)));
     if (i.required) b.append(gauge(i));
     return el('li', {}, b);
   }));
