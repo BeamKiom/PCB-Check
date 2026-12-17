@@ -4,7 +4,18 @@ import json
 from shapely.geometry import box as rect
 
 from pcb_checker.board import Board, Piece
-from pcb_checker.reroute import read_layout, reroute_options
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from pcb_checker.reroute import (freerouting_cmd, net_widths, read_layout, read_ses, reroute_options, run_freerouting,
+                                 write_dsn)
+from pcb_checker.rules import Limits, required_width
+
+LIMITS = Limits.load()
 
 U, OX, OY = 0.254, 4000, 3000
 
@@ -51,7 +62,7 @@ def test_read_layout_finds_pads_tracks_and_outline():
     assert vin.side == 'all' and round(vin.size, 2) == 2.03
     ((layer, width, pts, net),) = lay.tracks
     assert layer == 'bottom' and round(width, 3) == .5 and net == 'VIN' and len(pts) == 3
-    assert len(lay.outline) == 5 and lay.vias == 0 and lay.areas == 0
+    assert [len(o) for o in lay.outline] == [5] and lay.vias == 0 and lay.areas == 0
 
 
 def test_options_allow_small_through_hole_board():
@@ -84,3 +95,74 @@ def test_options_block_layer_with_smd_pads_on_other_side():
 def test_default_layer_is_the_one_old_tracks_use():
     lay = read_layout(design(*PSU, track('1', .5, 'VIN', (5, 5), (15, 5)), track('2', .5, 'GND', (5, 10), (7, 10))))
     assert reroute_options(plain_board(), lay)['default'] == 'top'
+
+
+def test_power_net_width_from_current_capped_by_pad():
+    w = net_widths(read_layout(design(*PSU)), {'VIN': 6, 'GND': 1}, LIMITS)
+    assert w['VIN'] == pytest.approx(8 * U)  # ต้องการ 3.56 mm แต่ pad กว้าง 2.03 mm
+    assert w['GND'] == pytest.approx(required_width(1, LIMITS))
+
+
+def test_signal_net_keeps_old_width_at_least_025():
+    lay = read_layout(design(*PSU, track('2', .6, '+5V', (15, 15), (10, 15)), track('2', .1, 'GND', (5, 10), (8, 10))))
+    w = net_widths(lay, {}, LIMITS)
+    assert w['+5V'] == pytest.approx(.6) and w['GND'] == pytest.approx(.25) and w['VIN'] == pytest.approx(.25)
+
+
+def test_dsn_uses_safe_names_and_maps_back():
+    thai = [lib('J1', 'DC', pad(5, 5, 'ไฟ "เข้า" 12V', '1'), pad(5, 10, 'GND', '2')),
+            lib('U2', 'X', pad(15, 5, 'ไฟ "เข้า" 12V', '1'), pad(15, 10, 'GND', '2'))]
+    lay = read_layout(design(*thai))
+    text, names = write_dsn(lay, ['bottom'], net_widths(lay, {}, LIMITS), .4)
+    assert 'ไฟ' not in text and '"เข้า"' not in text
+    assert sorted(names.values()) == ['GND', 'ไฟ "เข้า" 12V']
+    assert '(boundary' in text and '(layer B.Cu' in text and 'F.Cu' not in text
+
+
+SES = """(session b.ses
+  (routes
+    (resolution um 10)
+    (network_out
+      (net N1
+        (wire (path B.Cu 20000 0 0 100000 0))
+      )
+      (net N2
+        (wire (path B.Cu 5000 0 -50000 30000 -50000 30000 -60000))
+      )
+    )
+  )
+)"""
+
+
+def test_ses_round_trip_keeps_names_and_widths():
+    wires, vias = read_ses(SES, {'N1': 'ไฟ 12V', 'N2': 'GND'})
+    assert vias == []
+    assert wires[0] == ('bottom', pytest.approx(2.0), [(0, 0), (10, 0)], 'ไฟ 12V')
+    assert wires[1][3] == 'GND' and len(wires[1][2]) == 3 and wires[1][1] == pytest.approx(.5)
+
+
+def test_timeout_returns_none_and_stops(tmp_path):
+    slow = tmp_path / 'slow.py'
+    slow.write_text('import time\ntime.sleep(30)\n')
+    begin = time.monotonic()
+    assert run_freerouting('(pcb x)', [sys.executable, str(slow)], timeout=1) is None
+    assert time.monotonic() - begin < 10
+
+
+def test_freerouting_cmd_from_env(monkeypatch, tmp_path):
+    monkeypatch.delenv('PCB_FREEROUTING', raising=False)
+    assert freerouting_cmd() is None
+    jar = tmp_path / 'fr.jar'
+    jar.write_bytes(b'')
+    monkeypatch.setenv('PCB_FREEROUTING', str(jar))
+    assert freerouting_cmd() == ['java', '-jar', str(jar)]
+
+
+@pytest.mark.skipif(not os.environ.get('PCB_FREEROUTING'), reason='ไม่มี Freerouting ในเครื่องนี้')
+def test_real_freerouting_routes_small_board():
+    lay = read_layout(design(*PSU))
+    text, names = write_dsn(lay, ['bottom'], net_widths(lay, {'VIN': 1}, LIMITS), .4)
+    ses = run_freerouting(text, freerouting_cmd(), timeout=60, neck=.25)
+    assert ses is not None
+    wires, _ = read_ses(ses, names)
+    assert {'VIN', 'GND'} <= {w[3] for w in wires}
