@@ -226,6 +226,16 @@ aside strong { color: inherit; font-weight: 600; }
 #widen-box .hint { margin: 4px 0 12px; color: var(--ink-soft); font-size: 15px; line-height: 1.6; }
 #widen { width: 100%; color: var(--silk); background: var(--mask); }
 #widen:hover { background: var(--mask-lift); }
+#reroute-tools { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#reroute-tools .hint { margin: 0 0 10px; color: var(--ink-soft); font-size: 15px; line-height: 1.6; }
+.reroute-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.reroute-row select { padding: 8px 10px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+#reroute { flex: 1; min-width: 180px; padding: 10px 14px; font: inherit; font-weight: 600; color: var(--mask); background: #fff;
+  border: 2px solid var(--mask); border-radius: 8px; cursor: pointer; }
+#reroute:hover:not(:disabled) { background: #eef6f1; }
+#reroute:disabled { color: var(--ink-soft); border-color: var(--line); cursor: not-allowed; }
+#reroute-why { margin: 8px 0 0; color: var(--ink-soft); font-size: 15px; }
+#reroute-why:empty { display: none; }
 #widen-error { margin-top: 8px; color: var(--danger); font-size: 15px; }
 #widen-result { margin-top: 14px; }
 #widen-title { padding: 10px 12px; border-radius: 8px; font-weight: 600; line-height: 1.55; }

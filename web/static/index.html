@@ -106,6 +106,15 @@
           <h2>ให้ช่วยแก้</h2>
           <p class="hint">ขยายเส้นไฟที่แคบเกินกระแสเท่าที่ทำได้ โดยเว้นห่างเส้นอื่นอย่างน้อย 0.3 mm ไม่ขยับอุปกรณ์</p>
           <button id="widen" class="main">ขยายเส้นที่แคบ</button>
+          <div id="reroute-tools" hidden>
+            <p class="hint">หรือให้ Freerouting จัดเส้นใหม่ทั้งบอร์ด อุปกรณ์อยู่ที่เดิม เส้นไฟกว้างตามกระแส ใช้เวลาถึง 1 นาที</p>
+            <div class="reroute-row">
+              <label for="reroute-layer">ลากเส้นที่</label>
+              <select id="reroute-layer"></select>
+              <button id="reroute">จัดเส้นใหม่ทั้งบอร์ด</button>
+            </div>
+            <p id="reroute-why"></p>
+          </div>
           <p class="error" id="widen-error" role="alert"></p>
           <div id="widen-result" hidden>
             <p id="widen-title" role="status"></p>

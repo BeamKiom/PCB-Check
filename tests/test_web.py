@@ -416,3 +416,9 @@ def test_reroute_waits_for_the_one_running(routable, monkeypatch):
     with rr.ROUTE_LOCK:
         r = client.post(f'/api/boards/{b["id"]}/reroute', json={**_vin_rails(b), 'layer': 'bottom'})
     assert r.status_code == 503 and 'จัดเส้น' in r.json()['detail']
+
+
+def test_results_page_has_reroute_button():
+    page = client.get('/').text
+    for part in ('id="reroute"', 'id="reroute-layer"', 'id="reroute-why"', 'id="reroute-tools"'):
+        assert part in page

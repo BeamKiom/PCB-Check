@@ -313,7 +313,7 @@ $('picked-add').onclick = () => {
 // ผลเก่าใช้ไม่ได้แล้วเมื่อแก้เส้นไฟหรือกระแส
 function stale() {
   if (fixed) {
-    $('widen-title').textContent = 'แก้ข้อมูลเส้นไฟแล้ว กดขยายอีกครั้ง';
+    $('widen-title').textContent = 'แก้ข้อมูลเส้นไฟแล้ว กดปุ่มแก้อีกครั้ง';
     $('widen-download').disabled = true;
   }
   if (!checked) return;
@@ -466,6 +466,7 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   pick(undefined);
   resetWiden();
   $('widen-box').hidden = !(board.has_design && issues.some(i => i.rule === 'power_width'));
+  drawReroute();
   drawBoxes();
   drawSummary();
   showTab('result');
@@ -488,21 +489,54 @@ function setVersion(v) {
 for (const b of document.querySelectorAll('[data-version]')) b.onclick = () => setVersion(b.dataset.version);
 
 const LAYER_TH = {top: 'ด้านบน', bottom: 'ด้านล่าง'};
+const railBody = () => ({rails: rails.map(r => ({name: r.name.trim(), groups: r.groups, amps: r.amps === '' ? null : +r.amps,
+  guessed: r.guessed && r.amps !== ''}))});
+const post = (url, body) => call(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+const WARNING = {
+  widened: 'ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้แก้ตามรูปนี้ด้วย',
+  rerouted: 'เส้นทางใหม่ต่างจากเดิมทั้งบอร์ด ถ้าแก้ในโปรแกรมต่อ ให้ลากตามรูปนี้ และไล่ดูทุกเส้นก่อนสั่งผลิต',
+};
+
 $('widen').onclick = () => busy($('widen'), 'กำลังขยายและตรวจซ้ำ…', $('widen-error'), async () => {
-  const body = {rails: rails.map(r => ({name: r.name.trim(), groups: r.groups, amps: r.amps === '' ? null : +r.amps,
-    guessed: r.guessed && r.amps !== ''}))};
-  const r = await call(`/api/boards/${board.id}/widen`,
-    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const r = await post(`/api/boards/${board.id}/widen`, railBody());
+  const nets = [...new Set(r.changed.map(c => c.net))];
+  showFix(r, 'widened', !r.changed.length ? (r.short.length
+      ? 'ไม่มีท่อนไหนที่ขยายได้ เพราะชิดเส้นอื่นอยู่แล้ว' : 'ไม่มีเส้นไฟที่แคบเกินกระแสที่กรอกไว้')
+    : `ขยายแล้ว ${r.changed.length} ท่อน (${nets.join(', ')})` + passText(r));
+});
+
+/* ---------- ปุ่ม B: จัดเส้นใหม่ทั้งบอร์ด ---------- */
+function drawReroute() {
+  const opt = board.reroute;
+  $('reroute-tools').hidden = !opt;
+  if (!opt) return;
+  $('reroute-layer').replaceChildren(...['bottom', 'top'].map(l => el('option', {value: l, disabled: !!opt.blocked[l],
+    selected: l === opt.default, textContent: LAYER_TH[l] + (opt.blocked[l] ? ' (เลือกไม่ได้)' : '')})));
+  $('reroute').disabled = $('reroute-layer').disabled = !!opt.reason || !opt.layers.length;
+  $('reroute-why').textContent = opt.reason || Object.values(opt.blocked).join(' · ');
+}
+$('reroute').onclick = () => busy($('reroute'), 'กำลังจัดเส้น อาจใช้เวลาถึง 1 นาที…', $('widen-error'), async () => {
+  const r = await post(`/api/boards/${board.id}/reroute`, {...railBody(), layer: $('reroute-layer').value});
+  const where = LAYER_TH[$('reroute-layer').value];
+  showFix(r, 'rerouted', r.unrouted.length ? `ลากเส้น ${r.unrouted.join(', ')} ไม่ครบ จึงไม่ให้โหลด`
+    : r.drawing ? `จัดเส้นใหม่${where}แล้ว` + (r.changed.length ? ` และขยายเส้นไฟอีก ${r.changed.length} ท่อน` : '') + passText(r)
+    : 'จัดเส้นใหม่ไม่สำเร็จ จึงไม่ให้โหลด');
+  if (r.unrouted.length) $('widen-notes').prepend(el('li', {textContent: 'ลองเลือกชั้นอื่น หรือขยับอุปกรณ์ที่อยู่ใกล้เส้นนั้นใน EasyEDA แล้วอัปโหลดใหม่'}));
+});
+
+function passText(r) {
+  const left = r.check ? r.check.issues.filter(i => i.rule === 'power_width').length : null;
+  return r.ok ? ' ตรวจไฟล์ใหม่ซ้ำแล้วผ่าน' + (left ? ` · ยังแคบอยู่ ${left} จุด` : ' · เส้นไฟกว้างพอทุกจุดแล้ว')
+    : ' แต่ตรวจซ้ำไม่ผ่าน จึงไม่ให้โหลด';
+}
+
+// ผลของปุ่ม A และ B ใช้การ์ดเดียวกัน
+function showFix(r, kind, title) {
   fixed = r.drawing ? r : null;
   $('widen-result').hidden = false;
-  const nets = [...new Set(r.changed.map(c => c.net))];
-  const left = r.check ? r.check.issues.filter(i => i.rule === 'power_width').length : null;
-  $('widen-title').replaceChildren(...withNumbers(!r.changed.length ? (r.short.length
-      ? 'ไม่มีท่อนไหนที่ขยายได้ เพราะชิดเส้นอื่นอยู่แล้ว' : 'ไม่มีเส้นไฟที่แคบเกินกระแสที่กรอกไว้')
-    : `ขยายแล้ว ${r.changed.length} ท่อน (${nets.join(', ')})` + (r.ok
-      ? ` ตรวจไฟล์ใหม่ซ้ำแล้วผ่าน` + (left ? ` · ยังแคบอยู่ ${left} จุด` : ' · เส้นไฟกว้างพอทุกจุดแล้ว')
-      : ' แต่ตรวจซ้ำไม่ผ่าน จึงไม่ให้โหลด')));
+  $('widen-title').replaceChildren(...withNumbers(title));
   $('widen-title').className = r.ok ? 'good' : 'bad';
+  $('widen-warning').textContent = WARNING[kind];
   const SHOW = 6;
   $('widen-short').replaceChildren(...r.short.slice(0, SHOW).map(s => {
     const text = `${s.net} ${LAYER_TH[s.layer]}: ตรงนี้ขยายได้แค่ ${s.got.toFixed(2)} mm (ต้องการ ${s.need.toFixed(2)} mm) ลองจัดเส้นใหม่ หรือแก้เอง`;
@@ -510,12 +544,14 @@ $('widen').onclick = () => busy($('widen'), 'กำลังขยายแล�
     return el('li', {}, b);
   }));
   if (r.short.length > SHOW) $('widen-short').append(el('li', {className: 'more', textContent: `และอีก ${r.short.length - SHOW} จุด`}));
-  $('widen-notes').replaceChildren(...[...(r.changed.length ? r.problems : []), ...r.untouched].map(t => el('li', {textContent: t})));
+  const notes = kind === 'widened' && !r.changed.length ? r.untouched : [...r.problems, ...r.untouched];
+  $('widen-notes').replaceChildren(...notes.map(t => el('li', {textContent: t})));
   $('widen-download').disabled = !r.download;
   $('widen-download').dataset.key = r.download || '';
   $('versions').hidden = !fixed;
   if (fixed) setVersion('after');
-});
+  else if (version !== 'before') setVersion('before');
+}
 $('widen-download').onclick = () => { location.href = `/api/fixes/${$('widen-download').dataset.key}`; };
 
 function gauge(i) {

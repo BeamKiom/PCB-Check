@@ -37,6 +37,17 @@ PCB_MODEL_URL=http://127.0.0.1:8092/v1 .venv-web/bin/python -m web --host 0.0.0.
 
 ถ้าไม่ตั้ง โมเดลล่ม หรือตอบผิดรูปแบบ เว็บใช้กฎจับคำ ตารางอุปกรณ์ และข้อความสำเร็จรูปแทน
 
+## ปุ่มจัดเส้นใหม่ทั้งบอร์ด (Freerouting)
+
+ตั้ง `PCB_FREEROUTING` เป็นที่อยู่ของ Freerouting 2.x ก่อนเปิดเว็บ ถ้าไม่ตั้ง ปุ่มนี้จะไม่แสดง
+
+- Windows: ไฟล์ `freerouting-cli.exe` (มี Java ในตัว) เช่น
+  `$env:PCB_FREEROUTING='C:\Users\HP\Desktop\Deep\Project\spikes\autoroute\tools\freerouting\freerouting-cli.exe'`
+- Ubuntu: ไฟล์ `.jar` ต้องมี Java 21 ขึ้นไป (`java -version`) เช่น `PCB_FREEROUTING=$HOME/freerouting.jar`
+
+ปุ่มกดได้เฉพาะบอร์ดที่แนบ .json ของ EasyEDA ไม่เกิน 30 เส้น ไม่มีพื้นทองแดง และไม่มี via
+จัดได้ทีละงาน งานละไม่เกิน 60 วินาที
+
 ## ข้อจำกัดที่ตั้งไว้
 
 ไฟล์ละไม่เกิน 20 MB, งานละไม่เกิน 2 นาที, ตรวจพร้อมกัน 2 งาน ที่เหลือต่อคิว, เก็บบอร์ดไว้ใน RAM 55 นาทีหลังใช้ครั้งล่าสุด สูงสุด 40 บอร์ด
