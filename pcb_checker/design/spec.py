@@ -122,7 +122,7 @@ def _limits(out):
             return 'LM317 จ่ายได้สูงสุด 37 V'
         if out['vin_v'] > 40:
             return 'LM317 รับแรงดันเข้าได้ไม่เกิน 40 V'
-        if hi > out['vin_v'] - 3:
+        if hi > out["vin_v"] - 3 + 1e-9:   # กันทศนิยม: 4.8 − 3 = 1.7999…
             return f'แรงดันออกต้องต่ำกว่า Vin อย่างน้อย 3 V (Vin {out["vin_v"]:g} V จ่ายได้ไม่เกิน {out["vin_v"] - 3:g} V)'
         if out['load_a'] > 1.5:
             return 'LM317 จ่ายกระแสได้ไม่เกิน 1.5 A'

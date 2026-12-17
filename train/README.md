@@ -60,6 +60,14 @@ python -m train.compare keyword qwen-before qwen-after table-current qwen-before
 เลือก `qwen3` ทำเป็น `pcb-qwen3-1.7b-v2-q8_0.gguf` (sha256 `c58b22d8…`) สัดส่วนข้อมูลอยู่ใน `dataset/build.py`
 (`CURRENT_REPEAT = 2`, `CIRCUIT_SHARE = .5`, `AUTO_REPEAT = 0`) `data/train.jsonl` ใน repo คือชุดที่เทรน `qwen3` ตรงทุกไบต์
 
+## งานที่ 5 รุ่น 3: ประโยค → สเปกวงจร (17 ธ.ค. 2569)
+
+- ข้อมูลเทรน `dataset/synth_design.py`: train 1,200 · val 150 ตัวอย่างสังเคราะห์จากแม่แบบประโยค วงจรละ 12 แบบ + วงจรที่ไม่รองรับ (ราว 15%)
+- `data/test_design.jsonl` 200 ตัวอย่าง ใช้เฉพาะแม่แบบลำดับที่หาร 5 ลงตัว ซึ่งไม่อยู่ในชุดเทรน
+- `data/test_design_human.jsonl` 44 ประโยค (`data/design_human.txt`): **ผู้พัฒนาเขียนเอง** โดยเลียนแบบสำนวนนักศึกษา
+  ไม่ใช่นักศึกษาเขียนจริง (ผู้ใช้ให้เขียนแทน 17 ธ.ค.) รูปประโยคไม่ซ้ำกับแม่แบบในชุดเทรน (test ตรวจซ้ำ)
+  เฉลยทุกประโยคผ่าน `check_spec` และออกแบบได้จริงโดยตัวคำนวณเดิมตรวจซ้ำผ่าน
+
 ## 4. เอาผลกลับมา (PowerShell)
 
 ```powershell

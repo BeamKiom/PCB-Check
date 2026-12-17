@@ -25,3 +25,9 @@ def test_bad_shapes_do_not_crash():
     assert check_spec({'circuit': 'led', 'supply_v': 'เก้า'}).problem
     assert check_spec({'circuit': 'led', 'supply_v': 9, 'colour': 'red'}).problem
     assert check_spec([]).problem
+
+
+def test_lm317_default_vin_is_not_rejected_by_rounding():
+    """Vin ที่เดาให้คือ Vout + 3 พอดี (4.8 − 3 ในทศนิยมได้ 1.7999…) ต้องไม่ถูกปฏิเสธ"""
+    for v in (1.8, 2.5, 3.3, 5, 6, 9, 12):
+        assert check_spec({'circuit': 'lm317', 'vout_v': v}).problem is None, v

@@ -22,6 +22,7 @@ CURRENT_REPEAT = 2
 CIRCUIT_SHARE = .5
 # รอบ 3 เส้นไม่มีชื่อยังตก จึงเพิ่มตัวอย่างชื่ออัตโนมัติจากบอร์ดจริงของ train อีก AUTO_REPEAT รอบ (rng แยก test ไม่เปลี่ยน)
 AUTO_REPEAT = 0  # โมเดลที่ใช้จริง (qwen3) เทรนด้วย 0 รอบ qwen4 ลอง 4 แล้วไม่ดีขึ้น
+DESIGN_TRAIN, DESIGN_VAL, DESIGN_TEST = 1200, 150, 200  # งานออกแบบวงจรจากประโยค (เอกสารออกแบบ 17 ธ.ค. ข้อ 6)
 
 
 def load_boards():
@@ -201,6 +202,16 @@ def main():
     out['val'] = mix(out['val'], current['val'], circuit['val'], random.Random(SEED + 2))
     out['test_current'] = current['test']
     out['test_circuit'] = circuit['test']
+    # งานออกแบบ (รุ่น 3): rng แยก SEED + 4 ข้อมูลงานเดิมและ test เดิมจึงไม่เปลี่ยน
+    from dataset.synth_design import design_rows, human_rows
+    design_rng = random.Random(SEED + 4)
+    for k, n in (('train', DESIGN_TRAIN), ('val', DESIGN_VAL)):
+        out[k] = out[k] + design_rows(design_rng, n, k)
+        design_rng.shuffle(out[k])
+    out['test_design'] = design_rows(design_rng, DESIGN_TEST, 'test')
+    out['test_design_human'] = human_rows()
+    (DATA / 'design_human.txt').write_text(''.join(r['text'] + '\n' for r in out['test_design_human']),
+                                           encoding='utf-8', newline='\n')
     review = DATA / 'test_circuit_review.csv'
     if not review.exists():  # ไม่เขียนทับไฟล์ที่ผู้ใช้อาจกำลังตรวจอยู่
         write_review(circuit['test'], review)
