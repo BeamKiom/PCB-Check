@@ -78,37 +78,64 @@
     </div>
   </section>
   <aside>
-    <section>
-      <h2>เส้นไฟและกระแสสูงสุด</h2>
-      <p id="rails-note"></p>
-      <div id="rails"></div>
-      <button id="check" class="main">ตรวจบอร์ด</button>
-      <p class="error" id="check-error" role="alert"></p>
-    </section>
-    <section id="circuits-box" hidden>
-      <h2>วงจรบนบอร์ดนี้</h2>
-      <p id="board-line"></p>
-      <ol id="circuits"></ol>
-    </section>
-    <section id="advice-box" hidden>
-      <h2>ข้อแนะนำการต่อวงจร</h2>
-      <p id="advice-note"></p>
-      <ol id="advice"></ol>
-      <div id="no-design" hidden>
-        <p>แนบไฟล์โปรเจกต์ (.json ของ EasyEDA หรือ .kicad_pcb) แล้วจะเดากระแสและตรวจการต่อวงจรให้ได้</p>
-        <ul>
-          <li>EasyEDA: เปิดหน้า PCB แล้วเลือก File → Export → EasyEDA Source (.json)</li>
-          <li>KiCad: ใช้ไฟล์ .kicad_pcb ในโฟลเดอร์โปรเจกต์ได้เลย</li>
-        </ul>
+    <div id="summary" aria-label="สรุปผล">
+      <button id="sum-issues" class="sum bad" data-tab="result" data-jump="result"><b>–</b><span>ต้องแก้</span></button>
+      <button id="sum-advice" class="sum warn" data-tab="result" data-jump="advice-box"><b>–</b><span>ข้อแนะนำ</span></button>
+      <button id="sum-passed" class="sum good" data-tab="result" data-jump="passed-section"><b>–</b><span>ผ่าน</span></button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="หัวข้อ">
+      <button role="tab" id="tab-btn-result" data-tab="result" aria-controls="tab-result">ผลตรวจ</button>
+      <button role="tab" id="tab-btn-circuits" data-tab="circuits" aria-controls="tab-circuits">วงจร</button>
+      <button role="tab" id="tab-btn-rails" data-tab="rails" aria-controls="tab-rails">เส้นไฟ</button>
+    </div>
+    <div class="panels">
+      <div id="tab-result" role="tabpanel" aria-labelledby="tab-btn-result">
+        <section id="before-check" class="invite">
+          <h2>ตรวจความกว้างเส้นไฟ</h2>
+          <p>ดูกระแสของแต่ละเส้นในแท็บ <button type="button" class="link" data-tab="rails">เส้นไฟ</button> แล้วกด "ตรวจบอร์ด" ด้านล่าง</p>
+        </section>
+        <section id="result" hidden>
+          <h2 id="result-title" role="status"></h2>
+          <ol id="issues"></ol>
+        </section>
+        <section id="advice-box" hidden>
+          <h2>ข้อแนะนำการต่อวงจร</h2>
+          <p id="advice-note"></p>
+          <ol id="advice"></ol>
+        </section>
+        <section id="passed-section" hidden>
+          <div id="passed-box"><h3>ผ่านแล้ว</h3><ul id="passed"></ul></div>
+          <div id="skipped-box"><h3>ยังไม่ได้ตรวจ</h3><ul id="skipped"></ul></div>
+          <small>เป็นการตรวจเบื้องต้น ควรตรวจ DRC ในโปรแกรมออกแบบและดูกติกาของโรงงานก่อนสั่งผลิต</small>
+        </section>
       </div>
-    </section>
-    <section id="result" hidden>
-      <h2 id="result-title" role="status"></h2>
-      <ol id="issues"></ol>
-      <div id="passed-box"><h3>ผ่านแล้ว</h3><ul id="passed"></ul></div>
-      <div id="skipped-box"><h3>ยังไม่ได้ตรวจ</h3><ul id="skipped"></ul></div>
-      <small>เป็นการตรวจเบื้องต้น ควรตรวจ DRC ในโปรแกรมออกแบบและดูกติกาของโรงงานก่อนสั่งผลิต</small>
-    </section>
+      <div id="tab-circuits" role="tabpanel" aria-labelledby="tab-btn-circuits" hidden>
+        <section id="circuits-box">
+          <h2>วงจรบนบอร์ดนี้</h2>
+          <p id="board-line"></p>
+          <ol id="circuits"></ol>
+        </section>
+        <section id="no-design" class="invite" hidden>
+          <h2>ยังไม่มีไฟล์โปรเจกต์</h2>
+          <p>แนบไฟล์โปรเจกต์ (.json ของ EasyEDA หรือ .kicad_pcb) แล้วจะบอกชื่อวงจร เดากระแส และตรวจการต่อวงจรให้ได้</p>
+          <ul>
+            <li>EasyEDA: เปิดหน้า PCB แล้วเลือก File → Export → EasyEDA Source (.json)</li>
+            <li>KiCad: ใช้ไฟล์ .kicad_pcb ในโฟลเดอร์โปรเจกต์ได้เลย</li>
+          </ul>
+        </section>
+      </div>
+      <div id="tab-rails" role="tabpanel" aria-labelledby="tab-btn-rails" hidden>
+        <section>
+          <h2>เส้นไฟและกระแสสูงสุด</h2>
+          <p id="rails-note"></p>
+          <div id="rails"></div>
+        </section>
+      </div>
+    </div>
+    <div id="check-bar">
+      <p class="error" id="check-error" role="alert"></p>
+      <button id="check" class="main">ตรวจบอร์ด</button>
+    </div>
   </aside>
 </main>
 </body>

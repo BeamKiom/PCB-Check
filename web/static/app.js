@@ -13,6 +13,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 let board, rails, layer, view, picked, issues, advice;
+let checked = false, outdated = false, passedCount = 0;  // ผลของการกดตรวจครั้งล่าสุด
 
 async function call(url, options) {
   let r;
@@ -95,14 +96,59 @@ function start(data) {
   $('start').hidden = true;
   document.body.classList.remove('at-start');
   $('work').hidden = $('again').hidden = false;
-  $('result').hidden = true;
+  checked = outdated = false;
+  passedCount = 0;
+  $('result').hidden = $('passed-section').hidden = true;
+  $('before-check').hidden = false;
   $('check-error').textContent = '';
+  $('summary').classList.remove('old');
   draw();
   setLayer(board.copper.some(c => c.layer === 'top') ? 'top' : 'bottom');
   fit();
   drawRails();
   drawCircuits();
   drawAdvice();
+  drawSummary();
+  showTab('result');
+}
+
+/* ---------- แท็บและกล่องสรุป ---------- */
+const tabs = ['result', 'circuits', 'rails'];
+function showTab(name) {
+  for (const t of tabs) {
+    $('tab-' + t).hidden = t !== name;
+    const b = $('tab-btn-' + t);
+    b.setAttribute('aria-selected', t === name);
+    b.tabIndex = t === name ? 0 : -1;
+  }
+  $('tab-' + name).parentElement.scrollTop = 0;
+}
+for (const b of document.querySelectorAll('aside [data-tab]')) b.addEventListener('click', () => {
+  showTab(b.dataset.tab);
+  const to = b.dataset.jump && $(b.dataset.jump);
+  if (to && !to.hidden) to.scrollIntoView({block: 'start', behavior: calm.matches ? 'auto' : 'smooth'});
+});
+document.querySelector('.tabs').addEventListener('keydown', e => {  // ลูกศรซ้ายขวาเลื่อนแท็บ
+  const step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+  if (!step) return;
+  const now = tabs.findIndex(t => !$('tab-' + t).hidden), next = tabs[(now + step + tabs.length) % tabs.length];
+  showTab(next);
+  $('tab-btn-' + next).focus();
+});
+
+function drawSummary() {
+  const set = (id, number, text) => {
+    $(id).querySelector('b').textContent = number;
+    $(id).querySelector('span').textContent = text;
+  };
+  if (!checked) set('sum-issues', '–', 'ยังไม่ได้ตรวจ');
+  else set('sum-issues', issues.length, issues.length ? 'ต้องแก้' : 'ไม่มีจุดต้องแก้');
+  if (!board.has_design) set('sum-advice', '–', 'ไม่มีไฟล์โปรเจกต์');
+  else set('sum-advice', board.advice.length, 'ข้อแนะนำ');
+  if (!checked) set('sum-passed', '–', 'ยังไม่ได้ตรวจ');
+  else set('sum-passed', passedCount, 'ผ่าน');
+  $('summary').classList.toggle('old', outdated);
+  $('summary').title = outdated ? 'แก้ข้อมูลแล้ว กดตรวจอีกครั้ง' : '';
 }
 
 /* ---------- ภาพบอร์ด แกน y ของ Gerber ชี้ขึ้น จึงกลับด้านด้วย scale(1,-1) ---------- */
@@ -251,6 +297,7 @@ $('picked-add').onclick = () => {
     n++;
   }
   rails.push(newRail(name, picked.groups));
+  showTab('rails');
   drawRails();
   stale();
   pick(picked.groups[0]);
@@ -261,7 +308,10 @@ $('picked-add').onclick = () => {
 /* ---------- เส้นไฟและผลตรวจ ---------- */
 // ผลเก่าใช้ไม่ได้แล้วเมื่อแก้เส้นไฟหรือกระแส
 function stale() {
-  if (!$('result').hidden) $('result-title').textContent = 'แก้ข้อมูลแล้ว กดตรวจอีกครั้ง';
+  if (!checked) return;
+  outdated = true;
+  $('result-title').textContent = 'แก้ข้อมูลแล้ว กดตรวจอีกครั้ง';
+  drawSummary();
 }
 function drawRails() {
   const named = Object.keys(board.groups).length;
@@ -325,8 +375,7 @@ function railInfo(r, back) {
 const fmt = a => String(+a.toFixed(a < .1 ? 2 : 1));  // 2 ไม่ใช่ 2.0, 1.45 เป็น 1.5
 
 function drawAdvice() {
-  $('advice-box').hidden = false;
-  $('no-design').hidden = board.has_design;
+  $('advice-box').hidden = !board.has_design;
   $('advice-note').textContent = !board.has_design ? '' : (board.advice.length
     ? 'ตรวจตามหลักทั่วไปจากไฟล์โปรเจกต์ ไม่ใช่ข้อผิดพลาดเสมอไป คลิกเพื่อดูตำแหน่ง'
     : 'ไม่พบการต่อที่ผิดหลักทั่วไป') + (board.placement_ok ? ` · ระยะวาง: ผ่าน ${board.placement_ok} คู่` : '');
@@ -337,6 +386,7 @@ function drawAdvice() {
 }
 function drawCircuits() {
   $('circuits-box').hidden = !board.has_design;
+  $('no-design').hidden = board.has_design;
   $('board-line').textContent = board.board_line;
   $('circuits').replaceChildren(...board.circuits.map(c => {
     const mark = c.calc?.ok === true ? '✅ ' : c.calc?.ok === false ? '⚠ ' : '';
@@ -373,7 +423,11 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   const result = await call(`/api/boards/${board.id}/check`,
     {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   issues = result.issues;
-  $('result').hidden = false;
+  checked = true;
+  outdated = false;
+  passedCount = result.passed.length;
+  $('result').hidden = $('passed-section').hidden = false;
+  $('before-check').hidden = true;
   $('result-title').textContent = issues.length ? `พบ ${issues.length} เรื่อง` : 'ไม่พบปัญหาในข้อที่ตรวจ';
   $('issues').replaceChildren(...issues.map((i, n) => {
     const b = el('button', {onclick: () => showIssue(i, b)}, el('b', {textContent: n + 1}), el('span', {textContent: i.text}));
@@ -389,6 +443,8 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   drawRails();
   pick(undefined);
   drawBoxes();
+  drawSummary();
+  showTab('result');
 });
 
 function gauge(i) {

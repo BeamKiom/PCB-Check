@@ -277,3 +277,10 @@ def test_circuit_check_failure_does_not_break_upload(power_supply, monkeypatch):
     assert r.status_code == 200
     j = r.json()
     assert j['circuits'] == [] and j['guesses'] and any('วงจร' in s for s in j['advice_skipped'])
+
+
+def test_results_page_has_tabs_summary_and_check_bar():
+    page = client.get('/').text
+    for part in ('id="summary"', 'id="tab-result"', 'id="tab-circuits"', 'id="tab-rails"', 'role="tablist"', 'id="check-bar"'):
+        assert part in page
+    assert page.index('id="check-bar"') < page.index('id="check"')
