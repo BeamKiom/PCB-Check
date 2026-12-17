@@ -120,7 +120,8 @@ def _text(cls, s, at, justify):
     return f'<text class="{cls}" x="{at[0]:.3f}" y="{at[1] + 0.5:.3f}" font-size="1.5" text-anchor="{anchor}">{escape(s)}</text>'
 
 
-def render_svg(t):
+def render_svg(t, style=True):
+    """style=False สำหรับหน้าเว็บ (CSP ไม่ให้ใช้ <style> ในหน้า สีจึงมาจาก style.css)"""
     syms = load()
     body, xs, ys = [], [], []
     step = 0
@@ -155,4 +156,5 @@ def render_svg(t):
     pad = 6
     x0, y0, x1, y1 = min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0:.2f} {y0:.2f} {x1 - x0:.2f} {y1 - y0:.2f}" '
-            f'role="img" aria-label="{escape(t.title)}"><style>{STYLE}</style>' + ''.join(body) + '</svg>')
+            f'class="schematic" role="img" aria-label="{escape(t.title)}">'
+            + (f'<style>{STYLE}</style>' if style else '') + ''.join(body) + '</svg>')

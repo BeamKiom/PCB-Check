@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="icon.svg">
 <script src="app.js" defer></script>
+<script src="design.js" defer></script>
 </head>
 <body class="at-start">
 <header>
@@ -53,6 +54,64 @@
     <p class="error" id="upload-error" role="alert"></p>
     <small>รองรับบอร์ด 1–2 ชั้นจาก KiCad และ EasyEDA ไฟล์ของคุณใช้ตรวจเท่านั้น และถูกลบภายใน 1 ชั่วโมงหลังเลิกใช้</small>
   </form>
+
+  <section id="maker" aria-labelledby="maker-title">
+    <div class="design-head">
+      <h2 id="maker-title">ออกแบบวงจรใหม่</h2>
+      <p>พิมพ์ว่าอยากได้วงจรอะไร AI จะอ่านประโยค เลือกค่าอุปกรณ์ วาด schematic และให้โหลดไปเปิดใน KiCad หรือ EasyEDA ได้
+        (ทำได้ 6 วงจรที่เรียน: ไฟกะพริบ 555, ตั้งเวลา 555, PWM มอเตอร์, LM317, ขยายสัญญาณ LM358, LED)</p>
+    </div>
+    <form id="maker-ask">
+      <label for="maker-text">อยากได้วงจรอะไร</label>
+      <div class="design-row">
+        <input id="maker-text" maxlength="300" required autocomplete="off" placeholder="เช่น ไฟกะพริบ 2 ครั้งต่อวินาที ใช้ถ่าน 9V">
+        <button id="maker-go" class="main">ออกแบบ</button>
+      </div>
+      <div class="examples" aria-label="ตัวอย่างประโยค">
+        <span>ลองกด:</span>
+        <button type="button" class="chip">ไฟกะพริบ 1 Hz ใช้ถ่าน 9V</button>
+        <button type="button" class="chip">แหล่งจ่าย 5V จากอะแดปเตอร์ 12V</button>
+        <button type="button" class="chip">ขยายสัญญาณ 10 เท่า ไฟเลี้ยง 12V</button>
+      </div>
+      <p class="error" id="maker-error" role="alert"></p>
+    </form>
+
+    <form id="maker-spec" hidden>
+      <p><span id="maker-by"></span></p>
+      <div class="spec-fields">
+        <label>วงจร <select id="maker-circuit"></select></label>
+        <span id="maker-fields"></span>
+        <button id="maker-again" class="quiet">ออกแบบใหม่ตามค่านี้</button>
+      </div>
+      <p class="error" id="maker-spec-error" role="alert"></p>
+    </form>
+
+    <div id="maker-result" hidden>
+      <ol class="play-steps" id="play-steps" aria-label="ขั้นตอนการออกแบบ">
+        <li>อ่านประโยค</li><li>คำนวณค่า</li><li>วางอุปกรณ์</li><li>ลากสาย</li><li>ตรวจซ้ำ</li>
+      </ol>
+      <div class="design-body">
+        <div class="design-left">
+          <div id="maker-chips" class="spec-chips"></div>
+          <ol id="maker-calc" class="calc"></ol>
+          <p id="maker-actual"></p>
+          <p id="maker-check" role="status"></p>
+          <h3>อุปกรณ์</h3>
+          <ul id="maker-parts" class="parts"></ul>
+        </div>
+        <figure id="maker-figure" class="sheet"></figure>
+      </div>
+      <div class="design-actions">
+        <button type="button" id="play-skip" class="quiet">ข้าม</button>
+        <button type="button" id="play-again" class="quiet">เล่นอีกครั้ง</button>
+        <span class="grow"></span>
+        <button type="button" id="maker-kicad" class="main">โหลดไฟล์ KiCad (.zip)</button>
+        <button type="button" id="maker-easyeda" class="main">โหลดไฟล์ EasyEDA Std (.json)</button>
+      </div>
+      <small id="maker-help">KiCad: แตก zip แล้วเปิดไฟล์ .kicad_pro · EasyEDA Std: File → Open → EasyEDA Source แล้วเลือกไฟล์ .json
+        (อุปกรณ์ยังไม่ผูกเลขชิ้นส่วน LCSC ถ้าจะสั่งของต้องเลือกเอง)</small>
+    </div>
+  </section>
 </main>
 
 <main id="work" hidden>

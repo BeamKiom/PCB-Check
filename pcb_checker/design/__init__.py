@@ -104,4 +104,4 @@ def build(spec):
     s = checked.spec
     picked = pick(s)
     t = template(s['circuit'], picked, s)
-    return Design(s, checked.guessed, picked, t, verify(t, picked, s), render_svg(t), list(picked.steps))
+    return Design(s, checked.guessed, picked, t, verify(t, picked, s), render_svg(t, style=False), list(picked.steps))

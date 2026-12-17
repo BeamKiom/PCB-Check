@@ -1,0 +1,212 @@
+'use strict';
+/* ออกแบบวงจรจากประโยค: ถามสเปก → ฟอร์มแก้ค่า → ออกแบบ → เล่นขั้นตอน 5 ขั้น → โหลดไฟล์ */
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}, ...children) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children);
+    return e;
+  };
+
+  // ช่องของแต่ละวงจร: [ช่อง, ชื่อ, หน่วยที่คนกรอก, คูณจากหน่วยฐาน]
+  const CIRCUITS = {
+    '555_astable': ['ไฟกะพริบ / กำเนิดความถี่ 555', [['freq_hz', 'ความถี่', 'Hz', 1], ['duty', 'duty', '%', 100], ['supply_v', 'ไฟเลี้ยง', 'V', 1]]],
+    '555_monostable': ['ตั้งเวลา 555', [['time_s', 'เวลา', 'วินาที', 1], ['supply_v', 'ไฟเลี้ยง', 'V', 1]]],
+    '555_pwm': ['PWM ปรับความเร็วมอเตอร์ 555', [['freq_hz', 'ความถี่', 'Hz', 1], ['supply_v', 'ไฟเลี้ยง', 'V', 1], ['load_a', 'กระแสมอเตอร์', 'A', 1]]],
+    lm317: ['ภาคจ่ายไฟ LM317', [['vout_v', 'แรงดันออก', 'V', 1], ['vout_min_v', 'ปรับได้ตั้งแต่', 'V', 1], ['vout_max_v', 'ถึง', 'V', 1],
+      ['vin_v', 'แรงดันเข้า', 'V', 1], ['load_a', 'กระแสโหลด', 'A', 1]]],
+    opamp_noninv: ['ขยายสัญญาณ LM358 (ไม่กลับเฟส)', [['gain', 'ขยาย', 'เท่า', 1], ['gain_min', 'ปรับได้ตั้งแต่', 'เท่า', 1],
+      ['gain_max', 'ถึง', 'เท่า', 1], ['supply_v', 'ไฟเลี้ยง', 'V', 1]]],
+    led: ['ไฟ LED กับตัวต้านทาน', [['supply_v', 'ไฟเลี้ยง', 'V', 1], ['led_a', 'กระแส LED', 'mA', 1000], ['color', 'สี', '', 0]]],
+  };
+  const COLORS = { red: 'แดง', yellow: 'เหลือง', green: 'เขียว', blue: 'น้ำเงิน', white: 'ขาว' };
+  // เครื่องที่ตั้งลดภาพเคลื่อนไหว (Windows: ปิด Animation effects) แสดงผลเสร็จทันที ใส่ ?motion=on ในลิงก์เพื่อเล่นตอนนำเสนอ
+  const still = new URLSearchParams(location.search).get('motion') === 'on' ? { matches: false }
+    : matchMedia('(prefers-reduced-motion: reduce)');
+  if (!(still instanceof MediaQueryList)) document.documentElement.classList.add('motion-on');
+
+  let current = null, play = 0;   // ผลล่าสุด และเลขรอบการเล่น (เปลี่ยนเมื่อกดข้าม/เล่นใหม่)
+
+  async function call(url, body) {
+    let r;
+    try {
+      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch {
+      throw new Error('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง');
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'ข้อมูลไม่ถูกต้อง ลองตรวจช่องที่กรอกอีกครั้ง');
+    return data;
+  }
+
+  async function busy(button, text, errorBox, work) {
+    const label = button.textContent;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = text;
+    errorBox.textContent = '';
+    try {
+      await work();
+    } catch (e) {
+      errorBox.textContent = e.message;
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.textContent = label;
+    }
+  }
+
+  const round = v => Number(v.toPrecision(6)).toString();
+  const shownValue = ([key, , , k], v) => v === null || v === undefined ? '' : key === 'color' ? v : round(v * k);
+
+  /* ---------- ฟอร์มสเปก ---------- */
+  for (const [key, [name]] of Object.entries(CIRCUITS)) $('maker-circuit').append(el('option', { value: key, textContent: name }));
+
+  function drawFields(spec, guessed = []) {
+    const box = $('maker-fields');
+    box.replaceChildren();
+    for (const f of CIRCUITS[spec.circuit][1]) {
+      const [key, label, unit] = f;
+      let input;
+      if (key === 'color') {
+        input = el('select', { name: key }, el('option', { value: '', textContent: 'เดาให้' }),
+          ...Object.entries(COLORS).map(([v, t]) => el('option', { value: v, textContent: t })));
+        input.value = spec[key] || '';
+      } else {
+        input = el('input', { name: key, type: 'number', step: 'any', min: '0', inputMode: 'decimal', value: shownValue(f, spec[key]) });
+        input.placeholder = 'เดาให้';
+      }
+      input.setAttribute('aria-label', label + (unit ? ` (${unit})` : ''));
+      const tag = guessed.includes(key) ? el('span', { className: 'guess', textContent: 'เดาให้' }) : '';
+      box.append(el('label', {}, label + ' ', input, unit ? ' ' + unit : '', tag));
+    }
+  }
+
+  function readFields() {
+    const circuit = $('maker-circuit').value;
+    const spec = { circuit };
+    for (const f of CIRCUITS[circuit][1]) {
+      const [key, , , k] = f;
+      const raw = $('maker-fields').querySelector(`[name="${key}"]`).value.trim();
+      spec[key] = raw === '' ? null : key === 'color' ? raw : Number(raw) / k;
+    }
+    return spec;
+  }
+
+  $('maker-circuit').addEventListener('change', () => drawFields({ circuit: $('maker-circuit').value }));
+
+  /* ---------- ถามและออกแบบ ---------- */
+  async function design(spec) {
+    current = await call('/api/design/build', { spec });
+    $('maker-circuit').value = spec.circuit;
+    drawFields(current.spec, current.guessed);
+    showResult();
+  }
+
+  $('maker-ask').addEventListener('submit', e => {
+    e.preventDefault();
+    busy($('maker-go'), 'กำลังอ่านประโยค…', $('maker-error'), async () => {
+      const r = await call('/api/design/parse', { text: $('maker-text').value });
+      $('maker-by').textContent = r.by === 'model' ? 'AI (โมเดล) เข้าใจว่า:' : 'อ่านด้วยกฎจับคำ (ไม่ได้ใช้โมเดล) เข้าใจว่า:';
+      $('maker-circuit').value = r.spec.circuit;
+      drawFields(r.spec, r.guessed);
+      $('maker-spec').hidden = false;
+      if (r.problem) {
+        $('maker-result').hidden = true;
+        throw new Error(r.problem + ' แก้ค่าในช่องด้านล่างแล้วกดออกแบบใหม่');
+      }
+      await design(r.spec);
+    });
+  });
+
+  for (const chip of document.querySelectorAll('#maker-ask .chip')) chip.addEventListener('click', () => {
+    $('maker-text').value = chip.textContent;
+    $('maker-ask').requestSubmit();
+  });
+
+  $('maker-spec').addEventListener('submit', e => {
+    e.preventDefault();
+    busy($('maker-again'), 'กำลังออกแบบ…', $('maker-spec-error'), () => design(readFields()));
+  });
+
+  /* ---------- แสดงผลและเล่นขั้นตอน ---------- */
+  function chipsOf(r) {
+    return CIRCUITS[r.spec.circuit][1].filter(([key]) => r.spec[key] !== null && r.spec[key] !== undefined).map(f => {
+      const [key, label, unit] = f;
+      const v = key === 'color' ? COLORS[r.spec[key]] : shownValue(f, r.spec[key]) + (unit ? ' ' + unit : '');
+      return el('span', { className: 'spec-chip' + (r.guessed.includes(key) ? ' guessed' : '') }, label + ' ' + v);
+    });
+  }
+
+  function showResult() {
+    const r = current;
+    $('maker-chips').replaceChildren(el('span', { className: 'spec-chip circuit' }, r.title), ...chipsOf(r));
+    $('maker-calc').replaceChildren(...r.steps.map(s => el('li', {}, s)));
+    $('maker-actual').textContent = r.text + (r.warn ? ' (คลาดจากที่ขอเกิน 10%)' : '');
+    $('maker-actual').classList.toggle('warn', r.warn);
+    $('maker-check').textContent = r.check + (r.advice.length ? ' · ' + r.advice.join(' · ') : '');
+    $('maker-check').className = r.ok ? 'ok' : 'bad';
+    $('maker-parts').replaceChildren(...r.parts.map(([ref, value]) => el('li', {}, el('b', {}, ref), ' ' + value)));
+    $('maker-figure').innerHTML = r.svg;   // SVG มาจากเซิร์ฟเวอร์ของเราเอง ไม่มีข้อความที่คนพิมพ์
+    for (const w of $('maker-figure').querySelectorAll('.wire')) w.setAttribute('pathLength', '1');
+    for (const b of [$('maker-kicad'), $('maker-easyeda')]) {
+      b.disabled = !r.ok;
+      b.title = r.ok ? '' : 'ตัวคำนวณตรวจซ้ำไม่ตรง ไม่ให้โหลด';
+    }
+    $('maker-result').hidden = false;
+    $('maker-result').scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth', block: 'nearest' });
+    start();
+  }
+
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
+  const items = () => ({
+    chips: [...$('maker-chips').children],
+    calc: [...$('maker-calc').children],
+    parts: [...$('maker-figure').querySelectorAll('.part')],
+    wires: [...$('maker-figure').querySelectorAll('.wire')],
+    steps: [...$('play-steps').children],
+  });
+
+  function finish() {
+    play++;
+    const all = items();
+    $('maker-result').classList.remove('playing');
+    for (const e of [...all.chips, ...all.calc, ...all.parts, ...all.wires]) e.classList.add('shown');
+    all.steps.forEach(s => { s.classList.remove('now'); s.classList.add('done'); });
+    $('play-skip').hidden = true;
+  }
+
+  async function start() {
+    if (still.matches) return finish();
+    const turn = ++play;
+    const all = items();
+    const live = () => turn === play;
+    $('maker-result').classList.add('playing');
+    $('play-skip').hidden = false;
+    for (const e of [...all.chips, ...all.calc, ...all.parts, ...all.wires]) e.classList.remove('shown');
+    all.steps.forEach(s => s.classList.remove('now', 'done'));
+    const stages = [
+      [all.chips, 1400], [all.calc, 1800], [all.parts, 2200], [all.wires, 2800], [[], 600],
+    ];
+    for (const [i, [list, time]] of stages.entries()) {
+      if (!live()) return;
+      all.steps[i].classList.add('now');
+      const gap = list.length ? Math.min(450, time / list.length) : time;
+      for (const e of list) {
+        if (!live()) return;
+        e.classList.add('shown');
+        await sleep(gap);
+      }
+      if (!list.length) await sleep(time);
+      all.steps[i].classList.replace('now', 'done');
+    }
+    if (live()) finish();
+  }
+
+  $('play-skip').addEventListener('click', finish);
+  $('play-again').addEventListener('click', start);
+
+  for (const [id, format] of [['maker-kicad', 'kicad'], ['maker-easyeda', 'easyeda']]) $(id).addEventListener('click', () => {
+    if (current) location.href = `/api/design/${encodeURIComponent(current.key)}/download?format=${format}`;
+  });
+})();

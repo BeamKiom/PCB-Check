@@ -219,6 +219,10 @@ aside small, #rails-note { color: var(--ink-soft); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   .main[aria-busy=true]::before { animation-duration: 3s; }
+  /* ?motion=on (ตอนนำเสนอ) เล่นขั้นตอนออกแบบแม้เครื่องตั้งลดภาพเคลื่อนไหว */
+  .motion-on #maker-result .spec-chip, .motion-on #maker-result .calc li, .motion-on .schematic .part {
+    transition: opacity .35s ease-out, transform .35s ease-out !important; }
+  .motion-on .playing .schematic .wire { transition: stroke-dashoffset .3s ease-out !important; }
 }
 aside strong { color: inherit; font-weight: 600; }
 #circuits .fix strong, #advice strong { color: #4a3300; }
@@ -250,3 +254,85 @@ aside strong { color: inherit; font-weight: 600; }
 #widen-download:disabled { color: var(--ink-soft); background: var(--line); }
 #widen-warning { display: block; margin-top: 8px; color: var(--warn-ink); }
 #widen-short .more { margin-top: 6px; color: var(--ink-soft); font-size: 15px; }
+
+/* ---------- ออกแบบวงจรจากประโยค (หน้าแรก ใต้ฟอร์มอัปโหลด) ---------- */
+#maker { grid-column: 1 / -1; display: grid; gap: 18px; padding: 28px 32px 32px; color: var(--ink); background: var(--paper);
+  border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); font-size: 16px; line-height: 1.6; }
+.design-head h2 { font-size: 26px; }
+.design-head p { margin-top: 4px; color: var(--ink-soft); max-width: 62em; }
+#maker-ask { display: grid; gap: 10px; }
+#maker-ask > label { font-weight: 600; }
+.design-row { display: flex; gap: 10px; }
+#maker-text { flex: 1; min-width: 0; min-height: 48px; padding: 8px 14px; color: var(--ink); background: #fff; border: 1.5px solid var(--field); border-radius: 8px; }
+#maker-text:focus, #maker select:focus, #maker input:focus { outline: 3px solid var(--rail); outline-offset: 1px; border-color: transparent; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--ink-soft); }
+.chip { min-height: 36px; padding: 2px 14px; color: var(--mask); background: #e6f1eb; border: 1px solid #c6ddd0; border-radius: 999px; transition: background var(--quick); }
+.chip:hover { background: #d3e8dc; }
+#maker .error { padding: 10px 14px; border-radius: 8px; color: #fff; background: #8f1d33; }
+#maker .main:disabled { color: #6f8279; background: #dfe6e2; }
+#maker .quiet { color: var(--mask); border-color: #9fbcad; }
+#maker .quiet:hover { background: #e6f1eb; }
+#maker-spec { display: grid; gap: 8px; padding: 14px 16px; background: #f1f5f2; border-radius: 10px; }
+#maker-by { font-weight: 600; }
+.spec-fields, #maker-fields { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.spec-fields label { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+#maker select, #maker-fields input { min-height: 40px; padding: 4px 10px; color: var(--ink); background: #fff; border: 1.5px solid var(--field); border-radius: 8px; }
+#maker-fields input { width: 7.5em; }
+.guess { padding: 0 8px; font-size: 13px; color: var(--warn-ink); background: var(--warn-soft); border-radius: 999px; }
+
+#maker-result { display: grid; gap: 14px; }
+.play-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.play-steps li { counter-increment: step; padding: 4px 14px 4px 8px; color: var(--ink-soft); background: #eef2ef; border-radius: 999px; font-size: 15px;
+  transition: background var(--quick), color var(--quick); }
+.play-steps li::before { content: counter(step); display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px;
+  border-radius: 50%; color: #fff; background: #9fb3a8; font-size: 13px; font-weight: 600; }
+.play-steps li.now { color: var(--ink); background: var(--warn-soft); }
+.play-steps li.now::before { background: var(--warn); }
+.play-steps li.done { color: var(--mask); background: #e1f1e8; }
+.play-steps li.done::before { content: "✓"; background: var(--copper); }
+.design-body { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.9fr); gap: 20px; align-items: start; }
+.design-left { display: grid; gap: 10px; min-width: 0; }
+.design-left h3 { font-size: 16px; margin-top: 4px; }
+.spec-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.spec-chip { padding: 2px 12px; background: #e6f1eb; border-radius: 999px; font-size: 15px; }
+.spec-chip.circuit { color: #fff; background: var(--mask); font-weight: 600; }
+.spec-chip.guessed { background: var(--warn-soft); color: var(--warn-ink); }
+.calc { display: grid; gap: 4px; margin: 0; padding: 10px 12px 10px 32px; background: #f4f6f5; border-radius: 8px;
+  font-family: ui-monospace, Consolas, monospace; font-size: 14px; overflow-wrap: anywhere; }
+#maker-actual.warn { color: var(--warn-ink); }
+#maker-check.ok { color: var(--mask); font-weight: 600; }
+#maker-check.bad { color: var(--danger); font-weight: 600; }
+.parts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+.sheet { margin: 0; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px; min-height: 240px; }
+.sheet svg { display: block; width: 100%; height: auto; max-height: 560px; }
+.design-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.design-actions .grow { flex: 1; }
+#maker-result > small { color: var(--ink-soft); }
+
+/* รูป schematic (สีเดียวกับที่ใช้ใน SVG แบบไฟล์เดี่ยว) */
+.schematic .part path, .schematic .part line, .schematic .part circle, .schematic .part polyline {
+  fill: none; stroke: #7a1f1f; stroke-width: .254; stroke-linecap: round; stroke-linejoin: round; }
+.schematic .part .fill { fill: #fffbe6; }
+.schematic .part .solid { fill: #7a1f1f; }
+.schematic .wire { stroke: #1e7b34; stroke-width: .3; stroke-linecap: round; }
+.schematic .junction { fill: #1e7b34; }
+.schematic text { fill: #333; }
+.schematic .ref { fill: #0b5394; }
+.schematic .pinname { font-size: 1.1px; fill: #555; }
+.schematic .label { fill: #7b1fa2; }
+
+/* เล่นขั้นตอน: ของที่ยังไม่ถึงคิวซ่อนไว้ สายค่อย ๆ ลากด้วย pathLength=1 */
+#maker-result .spec-chip, #maker-result .calc li { transition: opacity .35s ease-out, transform .35s ease-out; }
+.playing .spec-chip:not(.shown), .playing .calc li:not(.shown) { opacity: 0; transform: translateY(6px); }
+.schematic .part { transition: opacity .35s ease-out; }
+.playing .schematic .part:not(.shown) { opacity: 0; }
+.playing .schematic .wire { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .3s ease-out; }
+.playing .schematic .wire.shown { stroke-dashoffset: 0; }
+.playing .schematic .junction, .playing .schematic .label { opacity: 0; }
+.playing #maker-check, .playing #maker-actual { opacity: .25; }
+
+@media (max-width: 900px) {
+  #maker { padding: 20px 16px; }
+  .design-row { flex-direction: column; }
+  .design-body { grid-template-columns: 1fr; }
+}

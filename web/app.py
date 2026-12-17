@@ -27,6 +27,11 @@ from pcb_checker.reroute import ROUTE_LOCK
 from pcb_checker.rules import Limits
 from pcb_checker.wiring import check_wiring
 
+from pcb_checker import design
+from pcb_checker.design.easyeda_out import write_easyeda
+from pcb_checker.design.kicad_out import project_zip
+from pcb_checker.design.spec import CIRCUITS as CIRCUITS_DESIGN, check_spec, unknown_text
+
 from . import jobs
 
 MAX_UPLOAD = 20 * 2**20
@@ -255,6 +260,57 @@ def fixed_zip(key: str):
     name = quote(f'{record["name"]}-{kind}.zip')
     return Response(buf.getvalue(), media_type='application/zip',
                     headers={'Content-Disposition': f"attachment; filename=\"{kind}.zip\"; filename*=UTF-8''{name}"})
+
+
+# ---------- ออกแบบวงจรจากประโยค ----------
+
+class DesignText(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+class DesignSpec(BaseModel):
+    spec: dict
+
+
+@app.post('/api/design/parse')
+def design_parse(body: DesignText):
+    spec, by = design.parse(body.text.strip())
+    if spec.get('circuit') not in CIRCUITS_DESIGN:
+        raise HTTPException(422, unknown_text())
+    checked = check_spec(spec)
+    return {'spec': spec, 'by': by, 'guessed': checked.guessed, 'problem': checked.problem}
+
+
+@app.post('/api/design/build')
+def design_build(body: DesignSpec):
+    d = design.build(body.spec)
+    if isinstance(d, str):
+        raise HTTPException(422, d)
+    p = d.picked
+    key = _save({'design': d})
+    return {'key': key, 'spec': d.spec, 'guessed': d.guessed, 'values': p.values, 'actual': p.actual, 'text': p.text,
+            'warn': p.warn, 'ok': d.verified.ok, 'check': d.verified.text, 'advice': d.verified.advice,
+            'svg': d.svg, 'steps': d.steps, 'title': d.template.title,
+            'parts': [[x.ref, x.value] for x in d.template.parts if not x.ref.startswith('#') and x.unit == 1]}
+
+
+@app.get('/api/design/{key}/download')
+def design_download(key: str, format: Literal['kicad', 'easyeda'] = 'kicad'):
+    try:
+        record = _load(key)
+    except HTTPException:
+        raise HTTPException(404, 'วงจรนี้หมดเวลาแล้ว กดออกแบบอีกครั้ง') from None
+    d = record.get('design')
+    if d is None:
+        raise HTTPException(404, 'ไม่พบวงจรนี้')
+    if not d.verified.ok:
+        raise HTTPException(409, 'ตัวคำนวณตรวจซ้ำไม่ตรง ไม่ให้โหลด')
+    stem = d.template.circuit
+    if format == 'easyeda':
+        data, name, kind = write_easyeda(d.template, d.template.title).encode('utf-8'), f'{stem}-easyeda.json', 'application/json'
+    else:
+        data, name, kind = project_zip(d.template, stem, d.template.title), f'{stem}.zip', 'application/zip'
+    return Response(data, media_type=kind, headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
 
 app.mount('/', StaticFiles(directory=Path(__file__).with_name('static'), html=True))
