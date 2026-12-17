@@ -3,6 +3,7 @@
 ตั้ง PCB_MODEL_URL เป็นที่อยู่ของเซิร์ฟเวอร์โมเดลแบบ OpenAI เช่น http://127.0.0.1:8092/v1
 """
 import json
+import re
 import logging
 import os
 import urllib.request
@@ -34,17 +35,23 @@ def ask(messages, timeout=60):
         return None
 
 
+UNCONNECTED = re.compile(r'^unconnected[-_(]', re.I)  # KiCad ตั้งชื่อนี้ให้ขาที่ไม่ได้ต่ออะไร
+
+
 def net_roles(nets):
-    """nets: [(ชื่อ, [(ref, ขา, value)])] คืน ([role], จำนวนเส้นที่โมเดลเป็นคนตอบ)"""
-    roles, by_model, alive = [], 0, True
-    for i in range(0, len(nets), BATCH):
-        part = nets[i:i + BATCH]
+    """nets: [(ชื่อ, [(ref, ขา, value)])] คืน ([role], จำนวนเส้นที่โมเดลเป็นคนตอบ)
+    เส้น unconnected ของ KiCad ไม่ถามโมเดล (เคยตอบว่า "unconnected" แล้วทำให้ทิ้งคำตอบทั้งชุด)"""
+    asked = [n for n in nets if not UNCONNECTED.match(n[0])]
+    roles, by_model, alive = {}, 0, True
+    for i in range(0, len(asked), BATCH):
+        part = asked[i:i + BATCH]
         text = ask(nets_messages(part)) if alive else None
         alive = text is not None  # เรียกไม่ติดครั้งเดียวก็เลิก ไม่ให้ผู้ใช้รอทีละรอบ
-        got = parse_roles(text, len(part)) if text else None
-        by_model += len(part) if got else 0
-        roles += got or [keyword_rule(name) for name, _ in part]
-    return roles, by_model
+        got = (parse_roles(text, len(part), partial=True) if text else None) or [None] * len(part)
+        by_model += sum(r is not None for r in got)
+        for (name, _), role in zip(part, got):
+            roles[name] = role or keyword_rule(name)
+    return [roles.get(name, 'signal') for name, _ in nets], by_model
 
 
 def guess_currents(nets, table):

@@ -52,7 +52,8 @@ class CircuitTable:
         if not text:
             return None
         # 'AMS1117 3.3' ลองแบบต่อด้วยขีดก่อน แล้วค่อยแยกเป็นคำ
-        for candidate in dict.fromkeys((text, text.replace(' ', '-'), *text.split())):
+        # KiCad มักต่อท้ายชื่อรุ่นด้วยตัวถัง เช่น LM317_TO-220 จึงลองตัดที่ _ ด้วย
+        for candidate in dict.fromkeys((text, text.replace(' ', '-'), *text.split(), *re.split(r'[ _]', text))):
             if self.hide and self._hidden and candidate.startswith(self._hidden):
                 return None
             for entry, rx in self._re:

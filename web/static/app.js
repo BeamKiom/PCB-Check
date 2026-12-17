@@ -146,6 +146,8 @@ function drawSummary() {
   };
   if (!checked) set('sum-issues', '–', 'ยังไม่ได้ตรวจ');
   else set('sum-issues', issues.length, issues.length ? 'ต้องแก้' : 'ไม่มีจุดต้องแก้');
+  $('sum-issues').classList.toggle('bad', !checked || issues.length > 0);
+  $('sum-issues').classList.toggle('good', checked && !issues.length);
   if (!board.has_design) set('sum-advice', '–', 'ไม่มีไฟล์โปรเจกต์');
   else set('sum-advice', board.advice.length, 'ข้อแนะนำ');
   if (!checked) set('sum-passed', '–', 'ยังไม่ได้ตรวจ');

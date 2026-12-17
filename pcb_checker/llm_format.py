@@ -51,15 +51,18 @@ def nets_answer(roles):
     return json.dumps({str(i): r for i, r in enumerate(roles, 1)})
 
 
-def parse_roles(text, count):
-    """คืน [role] ครบ count ตัว หรือ None ถ้าตอบผิดรูปแบบ"""
+def parse_roles(text, count, partial=False):
+    """คืน [role] ครบ count ตัว หรือ None ถ้าตอบผิดรูปแบบ
+    partial=True: ข้อที่ตอบไม่ได้เป็น None แทนการทิ้งทั้งชุด (ใช้ตอนใช้งานจริง ส่วนการวัดผลใช้แบบเข้ม)"""
     text = re.sub(r'<think>.*?</think>', '', text, flags=re.S)
     m = re.search(r'\{[^{}]*\}', text)
     try:
         got = json.loads(m[0]) if m else None
     except json.JSONDecodeError:
         return None
-    roles = [got.get(str(i)) for i in range(1, count + 1)] if got else []
+    roles = [got.get(str(i)) for i in range(1, count + 1)] if isinstance(got, dict) else []
+    if partial:
+        return [r if r in ROLES else None for r in roles] if roles else None
     return roles if len(roles) == count and len(got) == count and all(r in ROLES for r in roles) else None
 
 

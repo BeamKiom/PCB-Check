@@ -128,4 +128,6 @@ def _offset(board, design):
         near = diff[(np.abs(diff - guess) < 1.5 * MATCH_MM).all(axis=1)]
         if len(near) >= MIN_MATCH * len(theirs):
             return np.median(near, axis=0)
-    raise DesignReadError('ไฟล์ .json กับ Gerber เป็นคนละบอร์ด หรือแก้บอร์ดหลัง export ให้ export ใหม่ทั้งคู่')
+    if not len(theirs):
+        raise DesignReadError('ไฟล์โปรเจกต์นี้ไม่มีอุปกรณ์หรือ pad เลย (ลายวาดเป็นรูปทรงอย่างเดียว) ให้อัปเฉพาะ Gerber แทน')
+    raise DesignReadError('ไฟล์โปรเจกต์กับ Gerber เป็นคนละบอร์ด หรือแก้บอร์ดหลัง export ให้ export ใหม่ทั้งคู่')

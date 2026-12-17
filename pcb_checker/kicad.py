@@ -9,6 +9,14 @@ TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([()])|([^\s()"]+)')
 LAYERS = {'F.Cu': ('top',), 'B.Cu': ('bottom',), '*.Cu': ('top', 'bottom')}
 
 
+PACKAGE_SUFFIX = re.compile(r'_(TO|DIP|SOT|SOIC|SOP|TSSOP|MSOP|QFN|DPAK|D2PAK|PDIP|SIP|TO92|TO220)[-_A-Z0-9]*$', re.I)
+
+
+def part_value(value):
+    """KiCad มักใส่ตัวถังต่อท้ายชื่อรุ่น เช่น LM317_TO-220 ตัดออกให้ตารางอุปกรณ์จับได้"""
+    return PACKAGE_SUFFIX.sub('', value).strip() or value
+
+
 def parse(text):
     """แปลง s-expression เป็น list ซ้อนกัน"""
     stack = [[]]
@@ -65,7 +73,7 @@ def read_kicad(path):
     design = Design()
     for fp in _all(root, 'footprint', 'module'):
         info = footprint_info(fp)
-        ref, value = info.get('Reference', '?'), info.get('Value', '')
+        ref, value = info.get('Reference', '?'), part_value(info.get('Value', ''))
         at = (_get(fp, 'at') or ['at', 0, 0])[1:]
         fx, fy, rot = float(at[0]), float(at[1]), math.radians(float(at[2]) if len(at) > 2 else 0)
         seen = set()
