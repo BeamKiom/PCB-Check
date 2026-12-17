@@ -166,3 +166,99 @@ def test_real_freerouting_routes_small_board():
     assert ses is not None
     wires, _ = read_ses(ses, names)
     assert {'VIN', 'GND'} <= {w[3] for w in wires}
+
+
+# ---------- Task 3: ใส่ลายใหม่ลง Gerber และตรวจซ้ำ ----------
+from pcb_checker import reroute as rr  # noqa: E402
+from pcb_checker.easyeda import _offset, apply_design, read_design  # noqa: E402
+from test_widen import make_zip, open_zip, traces  # noqa: E402
+
+SQUARE = [(0, 0, 20, 0), (20, 0, 20, 20), (20, 20, 0, 20), (0, 20, 0, 0)]
+SPOTS = [(5, 5, 'VIN'), (5, 10, 'GND'), (15, 5, 'VIN'), (15, 10, 'GND'), (15, 15, '+5V')]
+OLD = [track('2', .5, 'VIN', (5, 5), (15, 5)), track('2', .5, 'GND', (5, 10), (15, 10))]
+
+
+def psu_board(tmp_path, extra=()):
+    pads = [('pad', x, y, 8 * U, None) for x, y, _ in SPOTS]
+    data = make_zip(top=pads, bottom=pads + [('line', 5, 5, 15, 5, .5, None), ('line', 5, 10, 15, 10, .5, None)],
+                    pth=[(x, y, 1) for x, y, _ in SPOTS], outline=SQUARE)
+    js = design(*PSU, *OLD, *extra)
+    (tmp_path / 'd.json').write_bytes(js)
+    d = read_design(tmp_path / 'd.json')
+    board = open_zip(data, tmp_path)
+    apply_design(board, d)
+    return data, board, d, read_layout(js)
+
+
+def fake_ses(wires):
+    """wires: (กว้าง, [(x, y)] พิกัดบอร์ด, ชื่อแทนใน DSN) แปลงเป็นพิกัดไฟล์โปรเจกต์ หน่วย 0.1 um"""
+    c = lambda x, y: f'{(x + OX * U) * 10000:.0f} {(y - OY * U) * 10000:.0f}'
+    nets = {}
+    for w, pts, net in wires:
+        nets.setdefault(net, []).append(f'(wire (path B.Cu {w * 10000:.0f} ' + ' '.join(c(*p) for p in pts) + '))')
+    body = '\n'.join(f'(net {n}\n' + '\n'.join(ws) + ')' for n, ws in nets.items())
+    return f'(session b (routes (resolution um 10) (network_out\n{body})))'
+
+
+# ชื่อแทนเรียงตามชื่อเส้น: N1 = +5V, N2 = GND, N3 = VIN
+GOOD = [(2.0, [(5, 5), (5, 7), (15, 7), (15, 5)], 'N3'), (.5, [(5, 10), (15, 10)], 'N2')]
+
+
+def test_replace_tracks_removes_old_and_adds_new_keeping_pads(tmp_path):
+    data, board, d, lay = psu_board(tmp_path)
+    dx, dy = _offset(board, d)
+    wires, _ = rr.read_ses(fake_ses(GOOD), {'N2': 'GND', 'N3': 'VIN'})
+    wires = [(l, w, [(x + dx, y + dy) for x, y in pts], n) for l, w, pts, n in wires]
+    new_zip, lost = rr.replace_tracks(data, board, lay, wires, (dx, dy))
+    assert lost == []
+    new = open_zip(new_zip, tmp_path, 'new.zip')
+    apply_design(new, d)
+    widths = sorted(round(p.width, 2) for p in new.pieces if p.kind == 'trace')
+    assert .5 in widths and 2.0 in widths and widths.count(.5) == 1  # VIN เดิม 0.5 หายไป เหลือ GND ใหม่ 0.5
+    assert len([p for p in new.pieces if p.kind == 'pad']) == len([p for p in board.pieces if p.kind == 'pad'])
+
+
+def test_unmatched_old_track_is_reported(tmp_path):
+    data, board, d, lay = psu_board(tmp_path, [track('2', .3, '+5V', (15, 15), (10, 15))])
+    new_zip, lost = rr.replace_tracks(data, board, lay, [], _offset(board, d))
+    assert len(lost) == 1 and '+5V' in lost[0]
+
+
+def test_reroute_reports_unrouted_net_and_gives_no_zip(tmp_path, monkeypatch):
+    data, board, d, lay = psu_board(tmp_path)
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: fake_ses(GOOD[:1]))
+    out = rr.reroute(data, board, d, lay, {'VIN': 1}, 'bottom', LIMITS, ['x'])
+    assert out.unrouted == ['GND'] and out.zip_bytes is None and out.problems
+
+
+def test_reroute_timeout_is_reported(tmp_path, monkeypatch):
+    data, board, d, lay = psu_board(tmp_path)
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: None)
+    out = rr.reroute(data, board, d, lay, {'VIN': 1}, 'bottom', LIMITS, ['x'])
+    assert out.zip_bytes is None and 'Freerouting' in out.problems[0]
+
+
+def test_reroute_widens_power_after_routing(tmp_path, monkeypatch):
+    data, board, d, lay = psu_board(tmp_path)
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: fake_ses(GOOD))
+    out = rr.reroute(data, board, d, lay, {'VIN': 3}, 'bottom', LIMITS, ['x'])
+    assert out.problems == [] and out.zip_bytes and out.unrouted == []
+    new = open_zip(out.zip_bytes, tmp_path, 'new.zip')
+    apply_design(new, d)
+    assert max(p.width for p in traces(new, 'VIN', 'bottom')) >= required_width(3, LIMITS) - .005
+
+
+def test_verify_rejects_new_route_closer_than_fix_gap(tmp_path, monkeypatch):
+    data, board, d, lay = psu_board(tmp_path)
+    close = [(1.6, [(5, 5), (5, 8), (15, 8), (15, 5)], 'N3'), GOOD[1]]  # ปลายเส้นห่าง pad GND 0.18 mm
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: fake_ses(close))
+    out = rr.reroute(data, board, d, lay, {}, 'bottom', LIMITS, ['x'])
+    assert out.zip_bytes is None and any('ชิด' in p for p in out.problems)
+
+
+def test_verify_rejects_route_narrower_than_asked(tmp_path, monkeypatch):
+    data, board, d, lay = psu_board(tmp_path)
+    thin = [(.15, GOOD[0][1], 'N3'), GOOD[1]]
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: fake_ses(thin))
+    out = rr.reroute(data, board, d, lay, {'VIN': 1}, 'bottom', LIMITS, ['x'])
+    assert out.zip_bytes is None and any('แคบ' in p for p in out.problems)

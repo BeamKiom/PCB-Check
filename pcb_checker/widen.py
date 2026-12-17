@@ -6,7 +6,6 @@
 """
 import io
 import math
-import re
 import warnings
 import zipfile
 from dataclasses import dataclass, field
@@ -16,6 +15,7 @@ from gerbonara.apertures import CircleAperture
 from shapely import STRtree
 from shapely.ops import unary_union
 
+from .gerber_edit import GerberText, near
 from .rules import TOL, _box, _hole_limit, required_width
 
 FAR = 1e6
@@ -102,87 +102,18 @@ def widen(zip_bytes, board, currents, limits):
     return out
 
 
-TOKEN = re.compile(r'%[^%]*%|[^%*]*\*')
-WORD = re.compile(r'([GDXYIJ])([+-]?\d+)')
-
-
 def _patch(text, items):
     """หาคำสั่ง D01 ที่ลากจาก start ไป end (mm) แล้วครอบด้วยการเปลี่ยนหัวปากกา คืน (ข้อความใหม่, รายการที่เจอ)"""
-    fmt = re.search(r'%FS([LT])?A?X(\d)(\d)Y(\d)(\d)', text)
-    trailing, ix, dx, iy, dy = (fmt[1] == 'T', int(fmt[2]), int(fmt[3]), int(fmt[4]), int(fmt[5])) if fmt else (False, 3, 4, 3, 4)
-    scale = 25.4 if re.search(r'%MOIN', text) else 1.0
-    tokens = TOKEN.findall(text)
-    codes = [int(c) for c in re.findall(r'%ADD(\d+)', text)]
-    next_code = max(codes + [9]) + 1
-    sizes, found, insert = {}, [], {}  # insert: ลำดับ token -> (ก่อน, หลัง)
-
-    def num(v, i, d):
-        if trailing:
-            sign = '-' if v.startswith('-') else ''
-            v = sign + v.lstrip('+-').ljust(i + d, '0')
-        return int(v) / 10 ** d * scale
-
-    x = y = 0.0
-    aperture, region, left = None, False, list(items)
-    for n, tok in enumerate(tokens):
-        if tok.startswith('%'):
-            continue
-        words = WORD.findall(tok)
-        start, op = (x, y), None
-        for w, v in words:
-            if w == 'G' and int(v) == 36:
-                region = True
-            elif w == 'G' and int(v) == 37:
-                region = False
-            elif w == 'X':
-                x = num(v, ix, dx)
-            elif w == 'Y':
-                y = num(v, iy, dy)
-            elif w == 'D':
-                if int(v) >= 10:
-                    aperture = int(v)
-                else:
-                    op = int(v)
-        if op != 1 or region or aperture is None:
-            continue
+    g, found, left = GerberText(text), [], list(items)
+    for n, start, end, aperture in g.draws():
         for item in left:
             a, b, width, _ = item
-            if _near(start, a) and _near((x, y), b) or _near(start, b) and _near((x, y), a):
-                key = round(width, 4)
-                if key not in sizes:
-                    sizes[key], next_code = next_code, next_code + 1
-                insert[n] = (f'D{sizes[key]}*', f'D{aperture}*')
+            if near(start, a) and near(end, b) or near(start, b) and near(end, a):
+                g.wrap(n, width, aperture)
                 found.append(item)
                 left.remove(item)
                 break
-    if not found:
-        return text, []
-    defs = ''.join(f'%ADD{code}C,{w / scale:.6f}*%\n' for w, code in sizes.items())
-    out, placed = [], False
-    last_def = max((n for n, t in enumerate(tokens) if t.startswith('%AD') or t.startswith('%AM')), default=-1)
-    # เขียนกลับจากข้อความเดิม เพื่อให้ช่องว่างและบรรทัดเหมือนเดิมทุกตัวอักษร
-    pos = 0
-    for n, m in enumerate(TOKEN.finditer(text)):
-        out.append(text[pos:m.start()])
-        if n in insert:
-            out.append(insert[n][0] + '\n')
-        out.append(m.group())
-        if n in insert:
-            out.append('\n' + insert[n][1])
-        if n == last_def and not placed:
-            out.append('\n' + defs.rstrip('\n'))
-            placed = True
-        pos = m.end()
-    out.append(text[pos:])
-    text = ''.join(out)
-    if not placed:  # ไม่มีนิยามหัวปากกาเลย ใส่ก่อนคำสั่งแรก
-        first = TOKEN.search(text)
-        text = text[:first.start()] + defs + text[first.start():]
-    return text, found
-
-
-def _near(p, q):
-    return abs(p[0] - q[0]) < 2e-3 and abs(p[1] - q[1]) < 2e-3
+    return g.text(), found
 
 
 def _room(board, tree, added, layer, center, group, need, limits):

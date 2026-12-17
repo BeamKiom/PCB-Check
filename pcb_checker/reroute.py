@@ -241,3 +241,155 @@ def read_ses(text, names):
         for x, y in re.findall(r'\(via \S+ (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)', body):
             vias.append((float(x) * scale, float(y) * scale, real))
     return wires, vias
+
+
+# ---------- ใส่ลายใหม่ลง Gerber และตรวจซ้ำ ----------
+@dataclass
+class Rerouted:
+    zip_bytes: bytes | None = None
+    unrouted: list = field(default_factory=list)
+    changed: list = field(default_factory=list)
+    short: list = field(default_factory=list)
+    untouched: list = field(default_factory=list)
+    problems: list = field(default_factory=list)
+
+
+def replace_tracks(zip_bytes, board, layout, wires, offset):
+    """ลบคำสั่งวาดของลายเดิม (TRACK ในไฟล์โปรเจกต์ เลื่อนด้วย offset) แล้วต่อท้ายลายใหม่ (พิกัด Gerber)
+    pad และทุกอย่างอื่นคงเดิม คืน (zip ใหม่, ลายเดิมที่หาไม่เจอ)"""
+    import io
+    import zipfile
+
+    from .gerber_edit import GerberText, near
+    from .widen import _rewrite
+    dx, dy = offset
+    files = {p.layer: p.src[0] for p in board.pieces if p.src}
+    new_files, lost = {}, []
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        for layer, name in files.items():
+            g = GerberText(z.read(name).decode('utf-8', errors='replace'))
+            segs = [(net, (a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy))
+                    for lay, _, pts, net in layout.tracks if lay == layer for a, b in zip(pts, pts[1:])]
+            found = set()
+            for n, start, end, _ in g.draws():
+                for i, (_, a, b) in enumerate(segs):
+                    if i not in found and (near(start, a) and near(end, b) or near(start, b) and near(end, a)):
+                        g.move_only(n)
+                        found.add(i)
+                        break
+            lost += sorted({f'{net} ({LAYER_TH[layer]})' for i, (net, _, _) in enumerate(segs) if i not in found})
+            for lay, w, pts, _ in wires:
+                if lay == layer and len(pts) > 1:
+                    g.add_wire(w, pts)
+            if g.changed:
+                new_files[name] = g.text().encode('utf-8')
+    return _rewrite(zip_bytes, new_files), lost
+
+
+def unrouted(layout, wires, offset):
+    """เส้นที่ขายังต่อไม่ครบ ดูจากทองแดงของลายใหม่ + pad ว่าแตะกันเป็นก้อนเดียวไหม"""
+    from shapely.geometry import Point
+    dx, dy = offset
+    bad = []
+    for net in sorted({p.net for p in layout.pads if p.net}):
+        pads = [Point(p.x + dx, p.y + dy) for p in layout.pads if p.net == net]
+        if len(pads) < 2:
+            continue
+        size = {id(pt): max(p.size, .5) for pt, p in zip(pads, [p for p in layout.pads if p.net == net])}
+        copper = [LineString(pts).buffer(w / 2) for _, w, pts, n in wires if n == net and len(pts) > 1]
+        copper += [pt.buffer(size[id(pt)] / 2) for pt in pads]
+        merged = unary_union(copper)
+        groups = list(getattr(merged, 'geoms', [merged]))
+        if len({i for pt in pads for i, g in enumerate(groups) if g.intersects(pt)}) > 1:
+            bad.append(net)
+    return bad
+
+
+def reroute(zip_bytes, board, design, layout, currents, layer, limits, cmd, timeout=60):
+    """ปุ่ม B ทั้งขั้นตอน: ความกว้าง → DSN → Freerouting → ตรวจลากครบ → ใส่ลง Gerber → ขยายเส้นไฟด้วยปุ่ม A → ตรวจซ้ำ"""
+    from dataclasses import replace as copy_with
+
+    from .easyeda import _offset
+    from .widen import verify_widened, widen
+    out = Rerouted()
+    widths = net_widths(layout, currents, limits)
+    dsn, names = write_dsn(layout, [layer], widths, limits.fix_gap_mm + .1)
+    ses = run_freerouting(dsn, cmd, timeout=timeout, neck=min(widths.values(), default=MIN_SIGNAL))
+    if ses is None:
+        out.problems = [f'Freerouting ทำงานไม่เสร็จใน {timeout} วินาที ลองอีกชั้น หรือใช้ปุ่มขยายเส้นแทน']
+        return out
+    offset = _offset(board, design)
+    wires, _ = read_ses(ses, names)
+    wires = [(l, w, [(x + offset[0], y + offset[1]) for x, y in pts], n) for l, w, pts, n in wires]
+    thin = sorted({n for _, w, _, n in wires if n in widths and w < widths[n] - 1e-3})
+    if thin:
+        out.problems = [f'Freerouting ลากเส้น {", ".join(thin)} แคบกว่าที่สั่ง จึงไม่ใช้ผลนี้']
+        return out
+    out.unrouted = unrouted(layout, wires, offset)
+    if out.unrouted:
+        out.problems = [f'ลากเส้น {", ".join(out.unrouted)} ไม่ครบ ลองอีกชั้น หรือขยับอุปกรณ์ที่อยู่ใกล้เส้นนั้น']
+        return out
+    routed, lost = replace_tracks(zip_bytes, board, layout, wires, offset)
+    if lost:
+        out.problems = [f'หาลายเดิมในไฟล์ Gerber ไม่เจอ: {", ".join(lost)} ไฟล์ Gerber กับไฟล์โปรเจกต์อาจ export คนละครั้ง '
+                        'ให้ export ใหม่ทั้งคู่']
+        return out
+    new = _open(routed, design)
+    done = widen(routed, new, {n: a for n, a in currents.items() if n in widths}, limits)
+    final = done.zip_bytes
+    problems = verify_widened(new, final, design, done, limits) if done.changed else []
+    problems += _verify_route(board, final, design, layout, offset, copy_with(limits, copper_gap_mm=limits.fix_gap_mm))
+    out.changed, out.short, out.untouched, out.problems = done.changed, done.short, done.untouched, problems
+    out.zip_bytes = None if problems else final
+    return out
+
+
+def _open(zip_bytes, design):
+    from .easyeda import apply_design
+    from .reader import read_board
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'new.zip'
+        path.write_bytes(zip_bytes)
+        board = read_board(path)
+    apply_design(board, design)
+    return board
+
+
+def _verify_route(old, new_zip, design, layout, offset, limits):
+    """ตรวจไฟล์ใหม่เอง: ทุกขาของแต่ละเส้นต่อถึงกัน, ไม่มีเส้นต่างชื่อแตะกัน, ไม่มีจุดชิดกว่า fix_gap_mm ที่ไม่มีในของเดิม"""
+    from shapely.geometry import Point
+
+    from .reader import BoardReadError
+    from .rules import TOL, Report, _copper_gap, _edge_gap, _hole_gap
+    try:
+        new = _open(new_zip, design)
+    except BoardReadError as e:
+        return [f'อ่านไฟล์ใหม่ไม่ได้ ({e})']
+    problems, owner = [], {}
+    for net in sorted({p.net for p in layout.pads if p.net}):
+        groups = set()
+        for p in (p for p in layout.pads if p.net == net):
+            pt = Point(p.x + offset[0], p.y + offset[1])
+            groups |= {q.group for q in new.pieces if q.kind == 'pad' and q.shape.intersects(pt)}
+        for g in groups:
+            owner.setdefault(g, set()).add(net)
+        if len(groups) > 1:
+            problems.append(f'เส้น {net} ต่อไม่ครบในไฟล์ใหม่')
+    for nets in owner.values():
+        if len(nets) > 1:
+            problems.append(f'เส้น {" กับ ".join(sorted(nets))} แตะกันในไฟล์ใหม่')
+
+    def spots(board):
+        report = Report()
+        for rule in (_copper_gap, _hole_gap, _edge_gap):
+            rule(board, limits, report)
+        found = {}
+        for i in report.issues:
+            key = (i.rule, i.layer, i.text.split(' ห่าง')[0])
+            found[key] = min(found.get(key, 1e9), i.measured)
+        return found
+    was = spots(old)
+    for key, gap in spots(new).items():
+        if key not in was or gap < was[key] - TOL:
+            problems.append(f'ลายใหม่ชิดเกินไป: {key[2]} ห่าง {gap:.2f} mm (ควร ≥ {limits.copper_gap_mm:.2f} mm)')
+    return problems
