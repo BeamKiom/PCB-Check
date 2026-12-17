@@ -23,7 +23,8 @@
 - ห้ามเปลี่ยน `data/test.jsonl`, `data/test_current.jsonl`, `data/test_circuit.jsonl` (`tests/test_circuits_data.py::test_old_tests_unchanged` ต้องผ่าน)
 - ใช้แค่ `ssh ubuntu2` ห้าม `ssh ubuntu`; ห้ามเขียนทับ `~/pcb` บน ubuntu2; เว็บรันจาก `~/pcb-web`
 - ทุกข้อความที่คนเห็นเป็นภาษาไทย
-- ไม่ทำภาพเคลื่อนไหวหรือตกแต่งเว็บในแผนนี้ (ผู้ใช้ให้พักไว้ก่อน 17 ธ.ค.)
+- ไม่ตกแต่งเว็บส่วนอื่นในแผนนี้ (ผู้ใช้ให้พักไว้ก่อน 17 ธ.ค.) ยกเว้นการเล่นขั้นตอนออกแบบที่ผู้ใช้ขอ (spec ข้อ 7)
+- ต้องโหลดได้ทั้ง KiCad และ EasyEDA Standard (spec ข้อ 7)
 
 ## Review Focus
 
@@ -224,6 +225,7 @@ def test_far_result_warns():
 - Produces:
   - `symbols.load() -> dict[str, Symbol]` คีย์ `lib_id` เช่น `Timer:NE555P`; `Symbol(text: str, pins: dict[str, tuple[float, float]], units: int)` พิกัดปลายขาในหน่วย mm ของไลบรารี (แกน y ชี้ขึ้น)
   - `pin_at(sym: Symbol, number: str, at: tuple[float, float], rot: int) -> tuple[float, float]` ตำแหน่งปลายขาบนแผ่น schematic (แกน y ชี้ลง: กลับเครื่องหมาย y ของไลบรารีก่อนหมุน) ปัดทศนิยม 2 ตำแหน่ง
+  - ลำดับใน `parts` และ `wires` คือลำดับที่หน้าเว็บเล่นตอนวาด (อ่านวงจรจากไฟเข้า → IC → ขาออก)
   - `Template(circuit, parts: list[Part], nets: dict[str, list[tuple[str, str]]], wires: list[list[tuple[float, float]]], labels: list[Label])`
     `Part(ref, lib_id, value, footprint, at, rot=0, unit=1)`; `Label(text, at, rot=0)`
   - `template(circuit: str, picked: Picked, spec: dict) -> Template` (ใส่ค่าจาก `picked.values`, ตัดอุปกรณ์ที่ `picked` ไม่มี เช่น R2 ของ LM317 แบบช่วง)
@@ -327,7 +329,7 @@ def test_wrong_value_is_caught():
 
 **Interfaces:**
 - Consumes: `Template` (งานที่ 4), `symbols.load()`
-- Produces: `write_sch(t: Template, title: str) -> str`, `project_zip(t: Template, stem: str, title: str) -> bytes` (มี `{stem}.kicad_sch` และ `{stem}.kicad_pro`; `stem` เป็น ASCII เช่น `555-astable`)
+- Produces: `write_sch(t: Template, title: str) -> str`, `project_zip(t: Template, stem: str, title: str) -> bytes` (มี `{stem}.kicad_sch`, `{stem}.kicad_pro` และ `{stem}.kicad_sym` ที่รวมสัญลักษณ์ที่ใช้ เพื่อให้ EasyEDA Std นำเข้าได้; `stem` เป็น ASCII เช่น `555-astable`)
 
 รายละเอียด: หัวไฟล์ `(kicad_sch (version 20250114) (generator "pcb_checker") (generator_version "9.0") (uuid …) (paper "A4") (title_block (title …)) (lib_symbols …) …)`; อุปกรณ์แต่ละตัวมี `Reference`, `Value`, `Footprint`, `Datasheet`, `(instances (project "{stem}" (path "/{uuid แผ่น}" (reference …) (unit …))))`; สายเป็น `(wire (pts (xy …) (xy …)))` ทีละท่อน; จุดต่อ (`junction`) ใส่ทุกจุดที่มีสายมาเจอกัน 3 เส้นขึ้นไป; uuid สุ่มด้วย `uuid4`; `.kicad_pro` เป็น JSON ขั้นต่ำ `{"meta": {"filename": "{stem}.kicad_pro", "version": 1}}`
 
@@ -348,12 +350,39 @@ def test_schematic_is_well_formed(circuit):
 def test_zip_opens_as_project():
     data = project_zip(made('led'), 'led', 'ไฟ LED')
     names = zipfile.ZipFile(io.BytesIO(data)).namelist()
-    assert sorted(names) == ['led.kicad_pro', 'led.kicad_sch'] and all(n.isascii() for n in names)
+    assert sorted(names) == ['led.kicad_pro', 'led.kicad_sch', 'led.kicad_sym'] and all(n.isascii() for n in names)
 ```
 
 - [ ] **Step 2–4:** รันให้ไม่ผ่าน → เขียน → รันให้ผ่าน (Expected: 7 passed)
-- [ ] **Step 5: ให้ผู้ใช้เปิดไฟล์จริง** สร้าง zip ทั้ง 6 วงจรไว้ที่ `วงจรเทส/ออกแบบ/` แล้ว **หยุดถามผู้ใช้** ให้เปิดใน KiCad 9 ของตัวเอง ดูว่าเปิดได้ หน้าตาเรียบร้อย กด ERC แล้วไม่มี error เรื่องสายไม่ต่อ และลองนำเข้าใน EasyEDA Pro (บันทึกผลใน ledger ถ้า EasyEDA ไม่ได้ ให้ปุ่มบนเว็บบอกว่ารองรับเฉพาะ KiCad)
+- [ ] **Step 5: ให้ผู้ใช้เปิดไฟล์จริง** สร้าง zip ทั้ง 6 วงจรไว้ที่ `วงจรเทส/ออกแบบ/` แล้ว **หยุดถามผู้ใช้** ให้เปิดใน KiCad 9 ของตัวเอง ดูว่าเปิดได้ หน้าตาเรียบร้อย กด ERC แล้วไม่มี error เรื่องสายไม่ต่อ และลองนำเข้าใน **EasyEDA Standard** (File → Import → KiCad) บันทึกผลใน ledger ถ้านำเข้าไม่ได้ ทำงานที่ 6b และขอไฟล์ตัวอย่าง schematic จาก EasyEDA Std ของผู้ใช้
 - [ ] **Step 6: Commit** `git commit -m "Design: write KiCad 9 schematic and project zip"`
+
+---
+
+### Task 6b: ไฟล์ schematic ของ EasyEDA Standard (ทำเมื่อนำเข้าไฟล์ KiCad ไม่ได้เท่านั้น)
+
+**Files:**
+- Create: `pcb_checker/design/easyeda_out.py`
+- Test: `tests/test_design_easyeda.py`
+
+**Interfaces:**
+- Consumes: `Template`, `net_pins` (งานที่ 4), ไฟล์ตัวอย่างที่ผู้ใช้ export จาก EasyEDA Std (เก็บที่ `tests/data/easyeda_sch_sample.json`)
+- Produces: `write_easyeda_sch(t: Template, title: str) -> str` JSON `docType` schematic แบบในไฟล์ตัวอย่าง สัญลักษณ์วาดเอง (สี่เหลี่ยม IC มีชื่อขา, R/C/ไดโอด/LED/ตัวต้านทานปรับค่า/ขั้วต่อเป็นเส้นง่าย ๆ) ตำแหน่งตามแม่แบบ (1 mm = 10/2.54 หน่วย EasyEDA) ทุกขามีชื่อเส้น (net label) ตาม `t.nets` เพื่อให้การต่อถูกแน่นอนแม้สายจะไม่ตรงจุด
+
+- [ ] **Step 1: เขียน test ที่ยังไม่ผ่าน**
+
+```python
+@pytest.mark.parametrize('circuit', ALL)
+def test_easyeda_nets_match_template(circuit):
+    t = made(circuit)
+    doc = json.loads(write_easyeda_sch(t, 'ทดสอบ'))
+    assert doc['head']['docType'] == '1' and easyeda_nets(doc) == {k: sorted(v) for k, v in t.nets.items()}
+```
+(`easyeda_nets` เป็นตัวอ่านเล็ก ๆ ใน test: อ่านชื่อเส้นของแต่ละขาจาก JSON)
+
+- [ ] **Step 2–4:** รันให้ไม่ผ่าน → เขียน → รันให้ผ่าน
+- [ ] **Step 5: หยุดให้ผู้ใช้เปิดใน EasyEDA Std** (File → Open → EasyEDA Source) ทั้ง 6 วงจร แล้วลอง "Convert to PCB" ต้องได้การต่อขาครบ
+- [ ] **Step 6: Commit** `git commit -m "Design: EasyEDA Standard schematic output"`
 
 ---
 
@@ -368,6 +397,7 @@ def test_zip_opens_as_project():
 - Produces: `render_svg(t: Template) -> str`
   วาดกราฟิกของสัญลักษณ์ (`polyline`, `rectangle`, `circle`, `arc` แบบ start/mid/end, เส้นขา) หมุนตาม `rot` วาดสาย จุดต่อ ป้ายชื่อเส้น และข้อความ ref + ค่าข้างอุปกรณ์
   `viewBox` ครอบทุกอย่างพร้อมขอบ 5 mm; ใช้ `class` (`wire`, `part`, `pin`, `label`, `ref`, `value`) ให้ CSS ตกแต่งทีหลัง ไม่ใส่สีตายตัว
+  อุปกรณ์แต่ละตัวเป็น `<g class="part" data-step="N">` และสายแต่ละท่อนเป็น `<path class="wire" data-step="M">` โดย N, M เรียงตามลำดับใน `parts`/`wires` (สายต่อจากอุปกรณ์ตัวสุดท้าย) ให้หน้าเว็บเล่นทีละขั้น
 
 - [ ] **Step 1: เขียน test ที่ยังไม่ผ่าน**
 
@@ -380,7 +410,10 @@ def test_svg_has_every_part_and_wire(circuit):
     for p in t.parts:
         if not p.lib_id.startswith('power:'):
             assert p.ref in texts and p.value in texts
-    assert len([e for e in root.iter() if e.get('class') == 'wire']) == sum(len(w) - 1 for w in t.wires)
+    wires = [e for e in root.iter() if e.get('class') == 'wire']
+    assert len(wires) == sum(len(w) - 1 for w in t.wires)
+    steps = [int(e.get('data-step')) for e in root.iter() if e.get('class') in ('part', 'wire')]
+    assert steps == sorted(steps) and len(set(steps)) == len(steps)
 ```
 
 - [ ] **Step 2–4:** รันให้ไม่ผ่าน → เขียน → รันให้ผ่าน (Expected: 6 passed) แล้วเปิด SVG ของทั้ง 6 วงจรในเบราว์เซอร์ดูด้วยตา (Browser pane) เทียบกับไฟล์ KiCad ที่ผู้ใช้เปิดในงานที่ 6
@@ -399,7 +432,8 @@ def test_svg_has_every_part_and_wire(circuit):
 - Produces:
   - `llm_format.DESIGN_SYSTEM: str` (อธิบาย 6 วงจร ชื่อช่อง หน่วยฐาน และ `unknown`; ตอบ JSON บรรทัดเดียว), `design_messages(text) -> list[dict]`, `design_answer(spec: dict) -> str` (JSON ช่องตามลำดับ `CIRCUITS[c]['fields']`, `ensure_ascii=False`), `parse_design(text: str) -> dict | None` (ตัด `<think>` แบบ `parse_circuits`; ไม่ใช่ dict หรือไม่มี `circuit` คืน None)
   - `design.parse(text: str) -> tuple[dict, str]` คืน `(สเปก, 'model' | 'rules')`: ถามโมเดลก่อน ถ้า `ask` คืน None หรือ `parse_design` คืน None ใช้ `parse_rules`
-  - `design.build(spec: dict) -> Design | str` คืนข้อความไทยเมื่อ `check_spec` มี `problem` ไม่งั้นคืน `Design(spec, guessed, picked, template, verified, svg)`; ถ้า `verified.ok` เป็น False ยังคืน Design แต่หน้าเว็บต้องไม่ให้โหลด
+  - `design.build(spec: dict) -> Design | str` คืนข้อความไทยเมื่อ `check_spec` มี `problem` ไม่งั้นคืน `Design(spec, guessed, picked, template, verified, svg, steps)`
+    `steps: list[str]` คือบรรทัดคำนวณที่แสดงตอนเล่นขั้นที่ 2 เช่น `f = 1.44 / ((1k + 2×330k) × 1µF) = 2.18 Hz` (มาจาก `pick` ให้ `Picked` มีช่อง `steps` ด้วย); ถ้า `verified.ok` เป็น False ยังคืน Design แต่หน้าเว็บต้องไม่ให้โหลด
 
 - [ ] **Step 1: เขียน test ที่ยังไม่ผ่าน**
 
@@ -445,11 +479,16 @@ def test_design_answer_round_trip():
 - Produces:
   - `POST /api/design/parse` body `{text: str (1–300 ตัวอักษร)}` → `{spec, by, guessed}`; `unknown` → 422 `{detail: "ทำได้เฉพาะ 6 วงจร: …"}`
   - `POST /api/design/build` body `{spec: dict}` → `{key, spec, guessed, values, actual, text, warn, ok, check, svg, parts: [[ref, value]]}`; สเปกใช้ไม่ได้ → 422 พร้อมข้อความไทย
-  - `GET /api/design/{key}/download` → zip ชื่อ `{stem}.zip`; ถ้า `ok` เป็น False → 409 "ตัวคำนวณตรวจซ้ำไม่ตรง ไม่ให้โหลด"; key หมดอายุ (1 ชั่วโมง เหมือนบอร์ด) → 404
+  - `build` คืน `steps` เพิ่ม
+  - `GET /api/design/{key}/download?format=kicad|easyeda` → zip ชื่อ `{stem}.zip` หรือ `{stem}-easyeda.json` (easyeda มีเฉพาะเมื่อทำงานที่ 6b; ถ้านำเข้าไฟล์ KiCad ได้ ปุ่ม EasyEDA ให้โหลด zip KiCad พร้อมคำอธิบายวิธีนำเข้า); ถ้า `ok` เป็น False → 409 "ตัวคำนวณตรวจซ้ำไม่ตรง ไม่ให้โหลด"; key หมดอายุ (1 ชั่วโมง เหมือนบอร์ด) → 404
   - เก็บ design ในหน่วยความจำแบบเดียวกับที่ `web/app.py` เก็บบอร์ด
 
 หน้าเว็บ: หน้าแรกเพิ่มหัวข้อ "ออกแบบวงจรใหม่" ใต้ฟอร์มอัปโหลด หน้าตาตาม spec ข้อ 7
-ช่องพิมพ์ + ตัวอย่างกดใส่ได้ 3 อัน → "AI เข้าใจว่า (โมเดล/กฎจับคำ)" เป็นฟอร์ม (เลือกวงจร + ช่องตัวเลขตาม `fields`, ช่องที่เดาให้มีป้าย "เดาให้") → ผล (ค่าที่ได้จริง, ✅/⚠ ตรวจซ้ำ, รูป SVG, รายการอุปกรณ์, ปุ่มโหลด) ใช้สไตล์ปุ่มและการ์ดที่มีอยู่แล้วใน `style.css` ไม่เพิ่มภาพเคลื่อนไหว
+ช่องพิมพ์ + ตัวอย่างกดใส่ได้ 3 อัน → "AI เข้าใจว่า (โมเดล/กฎจับคำ)" เป็นฟอร์ม (เลือกวงจร + ช่องตัวเลขตาม `fields`, ช่องที่เดาให้มีป้าย "เดาให้") → ผล (ค่าที่ได้จริง, ✅/⚠ ตรวจซ้ำ, รูป SVG, รายการอุปกรณ์, ปุ่มโหลด) ใช้สไตล์ปุ่มและการ์ดที่มีอยู่แล้วใน `style.css`
+
+**เล่นขั้นตอน** (spec ข้อ 7) หลังได้ผล: แถบ 5 ขั้นด้านข้างรูป ไฮไลต์ขั้นที่กำลังเล่น
+1. ชิปสเปกขึ้นทีละช่อง 2. บรรทัด `steps` ขึ้นทีละบรรทัด 3. `.part` ตาม `data-step` ค่อย ๆ ปรากฏ 4. `.wire` วาดด้วย `stroke-dasharray`/`stroke-dashoffset` ทีละท่อน 5. ป้ายตรวจซ้ำ ✅/⚠
+รวมราว 8–10 วินาที ปุ่ม "ข้าม" และ "เล่นอีกครั้ง"; `prefers-reduced-motion: reduce` แสดงผลเสร็จทันที
 
 - [ ] **Step 1: เขียน test ที่ยังไม่ผ่าน** (ใช้ `TestClient` แบบ `tests/test_web.py`)
 
@@ -474,7 +513,7 @@ def test_unknown_key_is_404(client):
 ```
 
 - [ ] **Step 2–4:** รันให้ไม่ผ่าน → เขียน → รันให้ผ่าน (Expected: 3 passed) + รันชุดทั้งหมด
-- [ ] **Step 5: ลองในเบราว์เซอร์** เปิด `pcb-web-dev` (8010) พิมพ์ประโยคตัวอย่างทั้ง 6 วงจรและ "ทำวงจรวิทยุ FM" แก้ค่าในฟอร์มแล้วออกแบบใหม่ กดโหลด ดู console ต้องไม่มี error ถ่ายภาพหน้าจอเก็บไว้ให้ผู้ใช้ดู
+- [ ] **Step 5: ลองในเบราว์เซอร์** เปิด `pcb-web-dev` (8010) พิมพ์ประโยคตัวอย่างทั้ง 6 วงจรและ "ทำวงจรวิทยุ FM" ดูการเล่นขั้นตอนจนจบ กดข้าม กดเล่นอีกครั้ง แก้ค่าในฟอร์มแล้วออกแบบใหม่ กดโหลดทั้งสองแบบ ดู console ต้องไม่มี error ถ่ายภาพหน้าจอเก็บไว้ให้ผู้ใช้ดู
 - [ ] **Step 6: Commit** `git commit -m "Web: design a circuit from a sentence"`
 
 ---
