@@ -224,3 +224,64 @@ def _rewrite(zip_bytes, new_files):
         for info in old.infolist():
             new.writestr(info.filename, new_files.get(info.filename, old.read(info.filename)))
     return buf.getvalue()
+
+
+def verify_widened(old, new_zip, design, widened, limits):
+    """ตรวจไฟล์ที่ขยายแล้วซ้ำเอง ไม่เชื่อขั้นตอนแก้ คืนรายการปัญหา ว่าง = ให้โหลดได้"""
+    import tempfile
+    from pathlib import Path
+
+    from .easyeda import apply_design
+    from .reader import BoardReadError, read_board
+    from .rules import Report, _copper_gap, _edge_gap, _hole_gap
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'new.zip'
+        path.write_bytes(new_zip)
+        try:
+            new = read_board(path)
+        except BoardReadError as e:
+            return [f'อ่านไฟล์ที่แก้แล้วไม่ได้ ({e})']
+    if design is not None:
+        apply_design(new, design)
+    problems = []
+
+    # การต่อวงจร: pad เดิมทุกตัวต้องอยู่กลุ่มเดียวกับเพื่อนเดิม และไม่ไปรวมกับเส้นอื่น
+    def pads(board):
+        return {(p.layer, round(p.shape.centroid.x, 2), round(p.shape.centroid.y, 2)): p.group
+                for p in board.pieces if p.kind == 'pad'}
+    before, after = pads(old), pads(new)
+    merged = {}
+    for spot, g in before.items():
+        if spot in after:
+            merged.setdefault(after[spot], set()).add(old.group_names.get(g) or f'#{g}')
+    for names in merged.values():
+        named = sorted(n for n in names if not n.startswith('#'))
+        if len(named) > 1:
+            problems.append(f'เส้น {" กับ ".join(named)} แตะกันแล้ว')
+    if len({p.group for p in new.pieces}) != len({p.group for p in old.pieces}) and not problems:
+        problems.append('จำนวนเส้นที่ต่อถึงกันเปลี่ยนไปจากเดิม อาจมีเส้นขาดหรือแตะกัน')
+
+    # ความกว้างที่บอกว่าขยายแล้ว ต้องอ่านได้จริงจากไฟล์ใหม่
+    for c in widened.changed:
+        wide = [p for p in new.pieces if p.kind == 'trace' and p.layer == c.layer and new.net_of(p) == c.net
+                and p.width >= c.new - TOL]
+        if not wide:
+            problems.append(f'{c.net}: ไฟล์ใหม่ไม่มีท่อนที่กว้าง {c.new:.2f} mm ตามที่ขยาย')
+            break
+
+    # ระยะห่าง: ต้องไม่มีจุดชิดใหม่ และจุดที่ชิดอยู่เดิมต้องไม่ชิดกว่าเดิม
+    def spots(board):
+        report = Report()
+        for rule in (_copper_gap, _hole_gap, _edge_gap):
+            rule(board, limits, report)
+        found = {}
+        for i in report.issues:
+            key = (i.rule, i.layer, i.text.split(' ห่าง')[0])
+            found[key] = min(found.get(key, FAR), i.measured)
+        return found
+    was = spots(old)
+    for key, gap in spots(new).items():
+        if key not in was or gap < was[key] - TOL:
+            problems.append(f'ไฟล์ใหม่มีจุดที่ชิดเกินไป: {key[2]} ห่าง {gap:.2f} mm')
+    return problems

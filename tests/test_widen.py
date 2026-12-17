@@ -155,3 +155,39 @@ def test_non_round_aperture_is_reported_not_changed(tmp_path):
     out = widen(data, open_zip(data, tmp_path), {'VIN': 3}, LIMITS)
     assert out.changed == [] and any('VIN' in u for u in out.untouched)
     assert zipfile.ZipFile(io.BytesIO(out.zip_bytes)).read('b-F_Cu.gbr') == zipfile.ZipFile(io.BytesIO(data)).read('b-F_Cu.gbr')
+
+
+from pcb_checker.widen import verify_widened  # noqa: E402
+
+PAIR = [('line', 5, 10, 25, 10, 0.25, 'VIN'), ('line', 5, 12.25, 25, 12.25, 0.25, 'GND')]
+
+
+def test_widened_board_passes_verify(tmp_path):
+    data = make_zip(top=PAIR)
+    old = open_zip(data, tmp_path)
+    out = widen(data, old, {'VIN': 6}, LIMITS)
+    assert out.changed and verify_widened(old, out.zip_bytes, None, out, LIMITS) == []
+
+
+def test_verify_catches_a_short(tmp_path):
+    data = make_zip(top=PAIR)
+    old = open_zip(data, tmp_path)
+    out = widen(data, old, {'VIN': 6}, LIMITS)
+    bad = make_zip(top=[('line', 5, 10, 25, 10, 5, 'VIN'), PAIR[1]])
+    problems = verify_widened(old, bad, None, out, LIMITS)
+    assert any('แตะกัน' in p for p in problems)
+
+
+def test_verify_catches_a_new_close_spot(tmp_path):
+    data = make_zip(top=PAIR)
+    old = open_zip(data, tmp_path)
+    out = widen(data, old, {'VIN': 6}, LIMITS)
+    close = make_zip(top=[('line', 5, 10, 25, 10, 4.1, 'VIN'), PAIR[1]])  # ห่าง GND 0.075 mm
+    assert any('ชิด' in p for p in verify_widened(old, close, None, out, LIMITS))
+
+
+def test_verify_catches_width_not_written(tmp_path):
+    data = make_zip(top=PAIR)
+    old = open_zip(data, tmp_path)
+    out = widen(data, old, {'VIN': 6}, LIMITS)
+    assert any('กว้าง' in p for p in verify_widened(old, data, None, out, LIMITS))
