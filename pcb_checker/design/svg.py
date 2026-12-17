@@ -29,18 +29,17 @@ def _pts(node, part):
     return [_tf((xy[1], xy[2]), part) for xy in find_all(find(node, 'pts'), 'xy')]
 
 
-def _fill(node):
+def _fill_kind(node):
     f = find(node, 'fill')
-    kind = find(f, 'type')[1] if f and find(f, 'type') else 'none'
-    return ' class="fill"' if kind == 'background' else ' class="solid"' if kind == 'outline' else ''
+    return find(f, 'type')[1] if f and find(f, 'type') else 'none'
 
 
-def _arc(node, part):
-    a, m, b = (_tf((find(node, k)[1], find(node, k)[2]), part) for k in ('start', 'mid', 'end'))
+def arc_path(a, m, b):
+    """ส่วนโค้งผ่าน 3 จุด → คำสั่ง path แบบ SVG (ใช้ได้ทั้ง SVG และ EasyEDA) ถ้าสามจุดอยู่แนวเดียวกันได้เส้นตรง"""
     ax, ay, bx, by, cx, cy = a[0], a[1], m[0], m[1], b[0], b[1]
     d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
     if abs(d) < 1e-9:
-        return f'<line x1="{ax:.3f}" y1="{ay:.3f}" x2="{cx:.3f}" y2="{cy:.3f}"/>'
+        return f'M {ax:.3f} {ay:.3f} L {cx:.3f} {cy:.3f}'
     ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d
     uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d
     r = math.hypot(ax - ux, ay - uy)
@@ -49,13 +48,16 @@ def _arc(node, part):
     ang = lambda p: math.atan2(p[1] - uy, p[0] - ux)
     span = (ang(b) - ang(a)) % (2 * math.pi) if sweep else (ang(a) - ang(b)) % (2 * math.pi)
     large = 1 if span > math.pi else 0
-    return f'<path d="M{ax:.3f} {ay:.3f}A{r:.3f} {r:.3f} 0 {large} {sweep} {cx:.3f} {cy:.3f}"/>'
+    return f'M {ax:.3f} {ay:.3f} A {r:.3f} {r:.3f} 0 {large} {sweep} {cx:.3f} {cy:.3f}'
 
 
-def _graphics(sym, part):
+def primitives(sym, part):
+    """กราฟิกของสัญลักษณ์บนแผ่น (mm) เป็นรายการกลาง ใช้ทั้ง SVG และ EasyEDA:
+    ('poly', [จุด], fill) ('rect', จุด1, จุด2, fill) ('circle', ศูนย์กลาง, รัศมี, fill) ('arc', path)
+    ('pin', จุดต่อ, ปลายด้านตัว, ชื่อขา, เลขขา, แสดงชื่อ, จุดวางชื่อ)   fill = none/background/outline"""
     out = []
-    show_names = not any(find(find(sym.tree, 'pin_names') or [], 'hide') or [] for _ in [0]) and \
-        'hide' not in str(find(sym.tree, 'pin_names'))
+    names = find(sym.tree, 'pin_names')
+    show_names = 'hide' not in str(names)
     for sub in find_all(sym.tree, 'symbol'):
         unit, style = (int(x) for x in sub[1].rsplit('_', 2)[-2:])
         if unit not in (0, part.unit) or style not in (0, 1):
@@ -65,28 +67,51 @@ def _graphics(sym, part):
                 continue
             kind = node[0]
             if kind == 'polyline':
-                pts = ' '.join(f'{x:.3f},{y:.3f}' for x, y in _pts(node, part))
-                out.append(f'<polyline points="{pts}"{_fill(node)}/>')
+                out.append(('poly', _pts(node, part), _fill_kind(node)))
             elif kind == 'rectangle':
-                (x1, y1), (x2, y2) = (_tf((find(node, k)[1], find(node, k)[2]), part) for k in ('start', 'end'))
-                out.append(f'<path d="M{x1:.3f} {y1:.3f}H{x2:.3f}V{y2:.3f}H{x1:.3f}Z"{_fill(node)}/>')
+                a, b = (_tf((find(node, k)[1], find(node, k)[2]), part) for k in ('start', 'end'))
+                out.append(('rect', a, b, _fill_kind(node)))
             elif kind == 'circle':
                 c = _tf((find(node, 'center')[1], find(node, 'center')[2]), part)
-                out.append(f'<circle cx="{c[0]:.3f}" cy="{c[1]:.3f}" r="{float(find(node, "radius")[1]):.3f}"{_fill(node)}/>')
+                out.append(('circle', c, float(find(node, 'radius')[1]), _fill_kind(node)))
             elif kind == 'arc':
-                out.append(_arc(node, part))
+                a, m, b = (_tf((find(node, k)[1], find(node, k)[2]), part) for k in ('start', 'mid', 'end'))
+                out.append(('arc', arc_path(a, m, b)))
             elif kind == 'pin':
                 at, length = find(node, 'at'), float(find(node, 'length')[1])
                 x, y, a = float(at[1]), float(at[2]), math.radians(float(at[3]))
-                tip = (x + length * math.cos(a), y + length * math.sin(a))
-                p1, p2 = _tf((x, y), part), _tf(tip, part)
-                out.append(f'<line x1="{p1[0]:.3f}" y1="{p1[1]:.3f}" x2="{p2[0]:.3f}" y2="{p2[1]:.3f}"/>')
+                body = _tf((x + length * math.cos(a), y + length * math.sin(a)), part)
                 name = find(node, 'name')[1]
-                if show_names and name not in ('~', '') and len(name) <= 4:
-                    inside = _tf((x + (length + 0.9) * math.cos(a), y + (length + 0.9) * math.sin(a)), part)
-                    anchor = 'middle' if abs(p2[0] - p1[0]) < 0.01 else ('start' if p2[0] > p1[0] else 'end')
-                    out.append(f'<text class="pinname" x="{inside[0]:.3f}" y="{inside[1] + 0.4:.3f}" '
-                               f'text-anchor="{anchor}">{escape(name)}</text>')
+                inside = _tf((x + (length + 0.9) * math.cos(a), y + (length + 0.9) * math.sin(a)), part)
+                show = show_names and name not in ('~', '') and len(name) <= 4
+                out.append(('pin', _tf((x, y), part), body, name, find(node, 'number')[1], show, inside))
+    return out
+
+
+_CLS = {'background': ' class="fill"', 'outline': ' class="solid"'}
+
+
+def _graphics(sym, part):
+    out = []
+    for g in primitives(sym, part):
+        kind = g[0]
+        if kind == 'poly':
+            pts = ' '.join(f'{x:.3f},{y:.3f}' for x, y in g[1])
+            out.append(f'<polyline points="{pts}"{_CLS.get(g[2], "")}/>')
+        elif kind == 'rect':
+            (x1, y1), (x2, y2) = g[1], g[2]
+            out.append(f'<path d="M{x1:.3f} {y1:.3f}H{x2:.3f}V{y2:.3f}H{x1:.3f}Z"{_CLS.get(g[3], "")}/>')
+        elif kind == 'circle':
+            out.append(f'<circle cx="{g[1][0]:.3f}" cy="{g[1][1]:.3f}" r="{g[2]:.3f}"{_CLS.get(g[3], "")}/>')
+        elif kind == 'arc':
+            out.append(f'<path d="{g[1]}"/>')
+        else:
+            _, p1, p2, name, _, show, inside = g
+            out.append(f'<line x1="{p1[0]:.3f}" y1="{p1[1]:.3f}" x2="{p2[0]:.3f}" y2="{p2[1]:.3f}"/>')
+            if show:
+                anchor = 'middle' if abs(p2[0] - p1[0]) < 0.01 else ('start' if p2[0] > p1[0] else 'end')
+                out.append(f'<text class="pinname" x="{inside[0]:.3f}" y="{inside[1] + 0.4:.3f}" '
+                           f'text-anchor="{anchor}">{escape(name)}</text>')
     return out
 
 
