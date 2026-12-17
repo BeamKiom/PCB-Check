@@ -1,14 +1,17 @@
 """เว็บตรวจ PCB: python -m web"""
+import io
 import logging
+import zipfile
 import secrets
 import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -29,6 +32,9 @@ WORKERS = threading.BoundedSemaphore(2)  # งานหนักพร้อม�
 TABLE = Table.load()
 CIRCUITS = CircuitTable.load()
 NO_DESIGN = 'การต่อวงจร: ไม่ได้แนบไฟล์โปรเจกต์'
+FIX_WARNING = ('ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้แก้ตามรูปนี้ด้วย\n'
+               'เว็บตรวจ PCB ขยายเฉพาะเส้นไฟที่แคบเกินกระแส ไม่ได้ขยับอุปกรณ์หรือเส้นอื่น\n'
+               'ควรเปิดดูใน Gerber viewer และตรวจกติกาของโรงงานก่อนสั่งผลิต\n')
 CIRCUIT_FAILED = 'ชื่อวงจรและระยะวาง: ตรวจไม่สำเร็จในบอร์ดนี้'
 
 app = FastAPI(title='PCB Checker', docs_url=None, redoc_url=None, openapi_url=None)
@@ -114,6 +120,7 @@ async def guard(request: Request, call_next):
 @app.post('/api/boards')
 def upload(gerber: UploadFile = File(), design: UploadFile | None = File(default=None)):
     saved, drawing, nets, info = _run(jobs.open_board, _read(gerber), _read(design) if design else None)
+    stem = Path(gerber.filename or 'gerber.zip').stem[:80] or 'gerber'
     roles, by_model = net_roles(nets)
     roles = dict(zip([n for n, _ in nets], roles))
     guesses, advice, advice_skipped = {}, [], [NO_DESIGN]
@@ -133,7 +140,7 @@ def upload(gerber: UploadFile = File(), design: UploadFile | None = File(default
         circuits, line, placement_ok = [], '', 0
     capacity = {n: {'width': round(w, 3), 'amps': round(a, 2)} for n, (w, a) in info['capacity'].items()
                 if roles.get(n) in ('power', 'ground')}
-    return {'id': _save(saved), **drawing, 'roles': roles,
+    return {'id': _save({'board': saved, 'name': stem}), **drawing, 'roles': roles,
             'parts': {n: sorted({f'{r} ({v})' if v else r for r, _, v in pins})[:12] for n, pins in nets},
             'roles_by': 'model' if nets and by_model == len(nets) else 'mixed' if by_model else 'rules',
             'has_design': info['has_design'], 'guesses': guesses, 'capacity': capacity,
@@ -155,10 +162,18 @@ def _circuits(info, roles):
 
 @app.post('/api/boards/{key}/check')
 def check(key: str, body: CheckRequest):
+    report, skipped, caps = _run(jobs.check, _load(key)['board'], _rails(body))
+    return _check_result(report, skipped, caps)
+
+
+def _rails(body):
     names = [r.name.strip().lower() for r in body.rails]
     if len(set(names)) < len(names) or '' in names:
         raise HTTPException(400, 'ชื่อเส้นไฟต้องไม่ว่างและไม่ซ้ำกัน')
-    report, skipped, caps = _run(jobs.check, _load(key), [{**r.model_dump(), 'name': r.name.strip()} for r in body.rails])
+    return [{**r.model_dump(), 'name': r.name.strip()} for r in body.rails]
+
+
+def _check_result(report, skipped, caps):
     # ปัญหาที่อิงกระแสที่เดาและช่วงแคบผิดปกติเป็นข้อความสำเร็จรูป ไม่ส่งให้โมเดลสรุป
     fixed = [i for i in report.issues if i.guessed or i.rule == 'narrow_spot']
     found = facts([i for i in report.issues if not any(i is f for f in fixed)])
@@ -170,6 +185,37 @@ def check(key: str, body: CheckRequest):
     return {'issues': issues, 'passed': report.passed, 'skipped': skipped,
             'capacity': {n: {'width': round(w, 3), 'amps': round(a, 2)} for n, (w, a) in caps.items()},
             'written_by': 'model' if by_model else 'rules'}
+
+
+@app.post('/api/boards/{key}/widen')
+def widen(key: str, body: CheckRequest):
+    """ปุ่ม A (spec 4.4): ให้โหลดไฟล์ได้ก็ต่อเมื่อตรวจซ้ำผ่าน"""
+    record = _load(key)
+    done, problems, saved, drawing, rails, checked = _run(jobs.widen_board, record['board'], _rails(body))
+    ok = not problems
+    download = _save({'fix': done.zip_bytes, 'name': record['name']}) if ok else None
+    return {'ok': ok, 'problems': problems, 'download': download, 'untouched': done.untouched,
+            'changed': [asdict(c) for c in done.changed], 'short': [{**asdict(s), 'box': [round(float(v), 3) for v in s.box]} for s in done.short],
+            'id': _save({'board': saved, 'name': record['name']}) if saved else None,
+            'drawing': drawing, 'rails': [{**r, 'groups': [int(g) for g in r['groups']]} for r in rails], 'check': _check_result(*checked) if checked else None}
+
+
+@app.get('/api/fixes/{key}')
+def fixed_zip(key: str):
+    try:
+        record = _load(key)
+    except HTTPException:
+        raise HTTPException(404, 'ไฟล์นี้หมดเวลาแล้ว กดขยายเส้นอีกครั้ง') from None
+    if 'fix' not in record:
+        raise HTTPException(404, 'ไม่พบไฟล์')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(record['fix'])) as old, zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as new:
+        for info in old.infolist():
+            new.writestr(info.filename, old.read(info.filename))
+        new.writestr('อ่านก่อน.txt', FIX_WARNING.encode('utf-8'))
+    name = quote(f'{record["name"]}-widened.zip')
+    return Response(buf.getvalue(), media_type='application/zip',
+                    headers={'Content-Disposition': f"attachment; filename=\"widened.zip\"; filename*=UTF-8''{name}"})
 
 
 app.mount('/', StaticFiles(directory=Path(__file__).with_name('static'), html=True))

@@ -284,3 +284,42 @@ def test_results_page_has_tabs_summary_and_check_bar():
     for part in ('id="summary"', 'id="tab-result"', 'id="tab-circuits"', 'id="tab-rails"', 'role="tablist"', 'id="check-bar"'):
         assert part in page
     assert page.index('id="check-bar"') < page.index('id="check"')
+
+
+def _vin_rails(board, amps=6):
+    return {'rails': [{'name': 'VIN', 'groups': [int(g) for g, n in board['names'].items() if n == 'VIN'], 'amps': amps}]}
+
+
+def test_widen_returns_new_board_and_download(power_supply):
+    b = client.post('/api/boards', files=power_supply).json()
+    r = client.post(f'/api/boards/{b["id"]}/widen', json=_vin_rails(b))
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert r['ok'] and r['problems'] == [] and r['download']
+    assert r['changed'] and r['changed'][0]['net'] == 'VIN' and r['changed'][0]['new'] > 3.5
+    assert r['drawing']['copper'] and 'power_width' not in [i['rule'] for i in r['check']['issues']]
+
+
+def test_widen_without_design_is_refused(power_supply):
+    b = client.post('/api/boards', files={'gerber': power_supply['gerber']}).json()
+    rails = {'rails': [{'name': 'VIN', 'groups': [b['copper'][0]['group']], 'amps': 6}]}
+    r = client.post(f'/api/boards/{b["id"]}/widen', json=rails)
+    assert r.status_code == 400 and 'ไฟล์โปรเจกต์' in r.json()['detail']
+
+
+def test_failed_verify_gives_no_download(power_supply, monkeypatch):
+    monkeypatch.setattr(jobs, 'verify_widened', lambda *a: ['เส้น VIN กับ GND แตะกันแล้ว'])
+    monkeypatch.setattr(jobs, 'run', lambda job, *args, **kw: job(*args))  # ให้ monkeypatch มีผลใน process เดียวกัน
+    b = client.post('/api/boards', files=power_supply).json()
+    r = client.post(f'/api/boards/{b["id"]}/widen', json=_vin_rails(b)).json()
+    assert not r['ok'] and r['download'] is None and r['problems'] == ['เส้น VIN กับ GND แตะกันแล้ว']
+
+
+def test_download_has_warning_file(power_supply):
+    b = client.post('/api/boards', files=power_supply).json()
+    key = client.post(f'/api/boards/{b["id"]}/widen', json=_vin_rails(b)).json()['download']
+    r = client.get(f'/api/fixes/{key}')
+    assert r.status_code == 200 and 'b-widened.zip' in r.headers['content-disposition']
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert 'ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว' in z.read('อ่านก่อน.txt').decode('utf-8')
+    assert client.get('/api/fixes/nope').status_code == 404

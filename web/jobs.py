@@ -13,6 +13,7 @@ from pcb_checker.easyeda import DesignReadError, apply_design, read_design
 from pcb_checker.kicad import read_kicad
 from pcb_checker.reader import BoardReadError, read_board
 from pcb_checker.rules import Limits, capacity, check_board
+from pcb_checker.widen import verify_widened, widen
 
 MAX_FILES, MAX_UNPACKED = 100, 100 * 2**20
 MAX_MEMORY = 4 * 2**30
@@ -75,11 +76,13 @@ def open_board(gerber, design=None):
         path = Path(tmp) / 'gerber.zip'
         path.write_bytes(gerber)
         board = read_board(path)
+        board.gerber_zip, board.design = gerber, None  # เก็บไว้ใช้ตอนขยายเส้น ไม่ส่งกลับให้ผู้ใช้
         if design:
             kicad = design.removeprefix(b'\xef\xbb\xbf').lstrip()[:20].startswith(b'(kicad_pcb')  # ดูจากเนื้อไฟล์ ไม่ดูชื่อไฟล์
             path = Path(tmp) / ('design.kicad_pcb' if kicad else 'design.json')
             path.write_bytes(design)
-            apply_design(board, read_kicad(path) if kicad else read_design(path))
+            board.design = read_kicad(path) if kicad else read_design(path)
+            apply_design(board, board.design)
     limits = Limits.load()
     caps = {n: c for n in board.net_names if (c := capacity(board, n, limits))}
     info = {'has_design': bool(design), 'capacity': caps, 'pins': board.net_pins, 'boxes': board.part_boxes}
@@ -140,3 +143,36 @@ def check(saved, rails):
         skipped += [f'ความกว้างเส้น {r["name"]}: ยังไม่ได้กรอกกระแส' for r in rails if not r['amps']]
     caps = {r['name']: c for r in rails if (c := capacity(board, r['name'], limits))}
     return report, skipped, caps
+
+
+def widen_board(saved, rails):
+    """ปุ่ม A: ขยายเส้นไฟที่แคบ ตรวจซ้ำ แล้วตรวจบอร์ดใหม่ทั้งบอร์ด
+    คืน (Widened, ปัญหาจากการตรวจซ้ำ, board ใหม่แบบ pickle, ภาพ, เส้นไฟของบอร์ดใหม่, ผล check ของบอร์ดใหม่)"""
+    board = pickle.loads(saved)
+    if board.design is None:
+        raise JobError('ต้องแนบไฟล์โปรเจกต์ก่อน จึงจะรู้ว่าเส้นไหนเป็นเส้นไฟ')
+    for r in rails:
+        board.group_names.update(dict.fromkeys(r['groups'], r['name']))
+    limits = Limits.load()
+    done = widen(board.gerber_zip, board, {r['name']: r['amps'] for r in rails}, limits)
+    if not done.changed:
+        return done, ['ไม่มีท่อนไหนที่ขยายได้'], None, None, [], None
+    problems = verify_widened(board, done.zip_bytes, board.design, done, limits)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'gerber.zip'
+        path.write_bytes(done.zip_bytes)
+        new = read_board(path)
+    new.gerber_zip, new.design = done.zip_bytes, board.design
+    apply_design(new, board.design)
+    moved = _group_map(board, new)
+    new_rails = [{**r, 'groups': sorted({moved[g] for g in r['groups'] if g in moved})} for r in rails]
+    new_rails = [r for r in new_rails if r['groups']]
+    saved_new = pickle.dumps(new)
+    return done, problems, saved_new, _drawing(new), new_rails, check(saved_new, new_rails)
+
+
+def _group_map(old, new):
+    """กลุ่มทองแดงเดิม -> กลุ่มในบอร์ดใหม่ จับคู่จากจุดกลาง pad ที่ไม่ได้ขยับ"""
+    spot = lambda p: (p.layer, round(p.shape.centroid.x, 2), round(p.shape.centroid.y, 2))
+    after = {spot(p): p.group for p in new.pieces if p.kind == 'pad'}
+    return {p.group: after[spot(p)] for p in old.pieces if p.kind == 'pad' and spot(p) in after}
