@@ -172,7 +172,9 @@ def _circuits(info, roles):
     """วงจรจากตาราง + ที่โมเดลบอก, และผลตรวจระยะวาง (spec 4.1–4.3)"""
     limits = Limits.load()
     pins, boxes = info['pins'], info['boxes']
-    found = find_circuits(pins, roles, CIRCUITS, limits.volt_tolerance) + guess_circuits(ic_items(pins, roles), CIRCUITS)
+    found = find_circuits(pins, roles, CIRCUITS, limits.volt_tolerance)
+    known = {f.ref for f in found}  # ออปแอมป์ที่โค้ดคำนวณเองแล้ว ไม่ต้องถามโมเดลซ้ำ
+    found += [g for g in guess_circuits([i for i in ic_items(pins, roles) if i[0] not in known], CIRCUITS)]
     found.sort(key=lambda f: (f.by != 'table', is_indicator_led(f), f.ref))
     place, ok, skipped = check_placement(pins, roles, CIRCUITS, limits.place_good_mm, limits.place_ok_mm,
                                          limits.place_switch_mm)

@@ -402,6 +402,67 @@ def _led(entry, b, nets, value, tol):
     return Calc(f'{t} จาก {supply} → กระแส ≈ {fmt(amps, "A")} (คิด LED ตก {vf:g} V)', amps, 'A'), (r[0],), ''
 
 
+# ---------- ออปแอมป์ (ไม่อยู่ใน circuits.json เพื่อไม่ให้ข้อมูลเทรนงาน circuit เปลี่ยน) ----------
+OPAMP = re.compile(r'(LM358|LM2904|LM324|LM2902|TL07[124]|TL08[124]|NE553[24]|LM741|UA741|MCP600[1-4]|LM833|J?RC4558|OPA2134)[A-Z0-9]*')
+SINGLE = re.compile(r'LM741|UA741|NE5534|MCP6001')
+QUAD = re.compile(r'LM324|LM2902|TL074|TL084|MCP6004')
+UNITS = {'single': (('6', '2', '3'),), 'dual': (('1', '2', '3'), ('7', '6', '5')),
+         'quad': (('1', '2', '3'), ('7', '6', '5'), ('8', '9', '10'), ('14', '13', '12'))}
+
+
+def _opamp_family(value):
+    text = _clean(value)
+    for candidate in dict.fromkeys((text, *re.split(r'[ _]', text))):
+        if OPAMP.fullmatch(candidate):
+            return 'single' if SINGLE.match(candidate) else 'quad' if QUAD.match(candidate) else 'dual'
+    return None
+
+
+def _gain(lo, hi):
+    g = lambda x: f'{x:.3g}'
+    return f'{g(lo)} เท่า' if math.isclose(lo, hi, rel_tol=1e-6) else f'{g(lo)}–{g(hi)} เท่า'
+
+
+def _opamp(b, ref, pins, package):
+    """แต่ละชุดในตัว: บัฟเฟอร์ / ขยายไม่กลับเฟส / ขยายกลับเฟส / ไม่มีป้อนกลับ (เปรียบเทียบ)"""
+    at = {p.number: n for p, n in pins}
+    lines, used, gains, compare = [], [], [], 0
+    for i, (o, inv, non) in enumerate(UNITS[package]):
+        out, minus, plus = at.get(o), at.get(inv), at.get(non)
+        if not out or not minus or UNCONNECTED.match(out) or UNCONNECTED.match(minus):
+            continue
+        tag = f'ชุด {"ABCD"[i]}: ' if package != 'single' else ''
+        if out == minus:
+            lines.append(f'{tag}บัฟเฟอร์ (ขยาย 1 เท่า)')
+            gains.append((1, 1))
+            continue
+        rf = b.resist(out, minus)
+        if not rf:
+            lines.append(f'{tag}ไม่มีป้อนกลับ ทำงานเป็นตัวเปรียบเทียบแรงดัน (comparator)')
+            compare += 1
+            continue
+        rg = b.resist(minus, 'GND')
+        if rg and rg[1] > 0 and not b.ground(plus or ''):
+            lo, hi = 1 + rf[0] / rg[1], 1 + rf[1] / max(rg[0], 1e-12)
+            lines.append(f'{tag}ขยายแบบไม่กลับเฟส: 1 + {rf[2]} / {rg[2]} → ≈ {_gain(lo, hi)}')
+            used += [*rf[3], *rg[3]]
+            gains.append((lo, hi))
+            continue
+        rin = next((r for r in b._elements() if minus in r[4:] and set(r[0]).isdisjoint(rf[3])), None)
+        if rin and rin[2] > 0:
+            lo, hi = rf[0] / rin[2], rf[1] / max(rin[1], 1e-12)
+            lines.append(f'{tag}ขยายแบบกลับเฟส: {rf[2]} / {rin[3]} → ≈ −{_gain(lo, hi)}')
+            used += [*rf[3], *rin[0]]
+            gains.append((-hi, -lo))
+            continue
+        lines.append(f'{tag}มีป้อนกลับ ({rf[2]}) แต่ไม่ใช่แบบขยายมาตรฐาน คำนวณอัตราขยายไม่ได้')
+    if not lines:
+        return None
+    name = 'วงจรเปรียบเทียบแรงดัน (ออปแอมป์)' if compare == len(lines) else 'วงจรขยายสัญญาณ (ออปแอมป์)'
+    value = gains[0][0] if len(gains) == 1 and gains[0][0] == gains[0][1] and len(lines) == 1 else None
+    return Found(ref, pins[0][0].value, 'opamp', name, tuple(dict.fromkeys(used)), Calc(' · '.join(lines), value, '×'))
+
+
 FORMULAS = {'fixed': _fixed, 'lm317': _lm317, 'feedback': _feedback, '555': _555, 'tp4056': _tp4056, 'led': _led}
 
 
@@ -413,6 +474,10 @@ def find_circuits(net_pins, roles, table, tolerance=.05):
         value = pins[0][0].value
         entry = table.match(value) or (table.led if LED_REF.match(ref) else None)
         if not entry:
+            package = _opamp_family(value)
+            got = _opamp(b, ref, pins, package) if package else None
+            if got:
+                out.append(got)
             continue
         name, calc, used, note = entry['name'], None, (), ''
         formula = FORMULAS.get(entry['formula'])

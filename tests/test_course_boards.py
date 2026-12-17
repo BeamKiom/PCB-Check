@@ -88,3 +88,36 @@ def test_lm317_with_rheostat_gives_voltage_range():
     f = found(nets, roles, 'U1')
     assert f.calc is not None, f.note
     assert '1.25' in f.calc.text and '32.5 V' in f.calc.text
+
+
+# ---------- ข้อ 4: อัตราขยายออปแอมป์ ----------
+def _lm358(ref, a, b=None):
+    """a, b: (ขาออก, ขา -, ขา +) ของชุด A และ B ชุดที่ไม่ใช้ปล่อยเป็น unconnected"""
+    b = b or tuple(f'unconnected-({ref}-Pad{n})' for n in (7, 6, 5))
+    pins = {'1': (a[0], ''), '2': (a[1], '-'), '3': (a[2], '+'), '4': ('GND', 'V-'), '8': ('V12', 'V+'),
+            '7': (b[0], ''), '6': (b[1], '-'), '5': (b[2], '+')}
+    return ref, 'LM358', pins
+
+
+def test_noninverting_opamp_with_pot_gives_gain_range():
+    """บอร์ด amplifier U2: R3 1k ลงกราวด์ RV2 10k ป้อนกลับ → 1–11 เท่า"""
+    nets, roles = board(_lm358('U2', ('OUTA', 'INV', 'Q')), ('R3', '1k ohm 1w', {'1': 'GND', '2': 'INV'}),
+                        ('RV2', '10k ohm', {'1': 'INV', '2': 'OUTA', '3': 'unconnected-(RV2-Pad3)'}))
+    f = found(nets, roles, 'U2')
+    assert f.calc is not None, f.note
+    assert 'ไม่กลับเฟส' in f.calc.text and '1–11 เท่า' in f.calc.text and {'R3', 'RV2'} <= set(f.parts)
+
+
+def test_follower_and_soil_amplifier():
+    nets, roles = board(_lm358('U3', ('BUZ', 'BUZ', 'SIG')))
+    assert 'บัฟเฟอร์' in found(nets, roles, 'U3').calc.text
+    nets, roles = board(_lm358('U1', ('OUT', 'INV', 'SENSOR')), ('R1', '10k ohm', {'1': 'INV', '2': 'GND'}),
+                        ('RV2', 'R Trim 5k', {'1': 'INV', '2': 'OUT'}))
+    assert '1–1.5 เท่า' in found(nets, roles, 'U1').calc.text
+
+
+def test_opamp_without_feedback_is_a_comparator():
+    nets, roles = board(_lm358('U1', ('OUT', 'REF', 'SENSOR')), ('R1', '10k', {'1': 'V12', '2': 'REF'}),
+                        ('R2', '10k', {'1': 'REF', '2': 'GND'}))
+    f = found(nets, roles, 'U1')
+    assert 'เปรียบเทียบ' in f.name and 'เปรียบเทียบ' in f.calc.text
