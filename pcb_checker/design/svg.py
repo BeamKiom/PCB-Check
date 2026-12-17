@@ -3,7 +3,7 @@
 import math
 from html import escape
 
-from .kicad_out import _text_spots
+from .kicad_out import _field_style, _text_spots
 from .sexpr import find, find_all
 from .symbols import load, rotate
 from .templates import junctions, pins_of
@@ -102,6 +102,7 @@ def render_svg(t):
     for p in t.parts:
         sym = syms[p.lib_id]
         ref_at, val_at, justify = _text_spots(p)
+        justify = _field_style(p, justify)[1]
         g = _graphics(sym, p)
         texts = [] if p.ref.startswith('#') else [_text('ref', p.ref, ref_at, justify)]
         texts.append(_text('value', p.value, val_at, justify))

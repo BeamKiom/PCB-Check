@@ -94,7 +94,7 @@ class _B:
     def power_in(self, at=(20, 24)):
         """J1 ขั้วต่อไฟเข้า (ขา 1 ไฟบวก, ขา 2 GND) ที่มุมบนซ้าย"""
         x, y = at
-        self.part('J1', 'Connector:Screw_Terminal_01x02', 'ไฟเข้า', at, mirror='y')
+        self.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', at, mirror='y')
         self.wire(('J1', '1'), (x + 4, y))
         self.vcc((x + 4, y))
         self.wire(('J1', '2'), (x + 4, y + 1), (x + 4, y + 3))
@@ -176,7 +176,7 @@ def _monostable(b, values, spec):
     b.part('R2', 'Device:R_US', values['R2'], (31, 27.5))
     b.wire(('R2', '1'), (31, 24.5))
     b.vcc((31, 24.5))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'สัญญาณเริ่ม', (22, 30), mirror='y')
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'TRIG_IN', (22, 30), mirror='y')
     b.wire(('U1', '2'), (31, 30))
     b.wire(('R2', '2'), (31, 30))
     b.wire(('J2', '1'), (31, 30))
@@ -229,7 +229,7 @@ def _pwm(b, values, spec):
     b.gnd((76, 45))
     b.wire(('Q1', '3'), (81, 45))
     b.gnd((81, 45))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'มอเตอร์', (86, 32))
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'MOTOR', (86, 32))
     b.wire(('Q1', '2'), (81, 33), ('J2', '2'))
     b.part('D3', 'Diode:1N5822', values['D3'], (79, 31.5), rot=270, text_left=True)
     b.wire(('D3', '2'), (81, 33))
@@ -249,7 +249,7 @@ def _pwm(b, values, spec):
 
 def _lm317(b, values, spec):
     vin = _v(spec['vin_v'])
-    b.part('J1', 'Connector:Screw_Terminal_01x02', 'ไฟเข้า', (20, 30), mirror='y')
+    b.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', (20, 30), mirror='y')
     b.part('U1', 'Regulator_Linear:LM317_TO-220', 'LM317', (40, 30))
     b.part('C1', 'Device:C', values['C1'], (30, 32.5))
     b.wire(('J1', '1'), (30, 30))
@@ -261,7 +261,7 @@ def _lm317(b, values, spec):
     b.gnd((24, 35))
     b.part('R1', 'Device:R_US', values['R1'], (48, 31.5))
     b.part('C2', 'Device:C', values['C2'], (54, 32.5))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'ไฟออก', (62, 30))
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'PWR_OUT', (62, 30))
     b.wire(('U1', '2'), ('R1', '1'))
     b.wire(('R1', '1'), (54, 30))
     b.wire((54, 30), ('J2', '1'))
@@ -313,11 +313,11 @@ def _opamp(b, values, spec):
     b.wire(('C1', '1'), (37, 38), (29, 38))
     b.wire(('C1', '2'), (37, 45))
     b.gnd((37, 45))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'สัญญาณเข้า', (28, 29), mirror='y')
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'SIG_IN', (28, 29), mirror='y')
     b.wire(('J2', '1'), ('U1', '3'))
     b.wire(('J2', '2'), (32, 30), (32, 32))
     b.gnd((32, 32))
-    b.part('J3', 'Connector:Screw_Terminal_01x02', 'สัญญาณออก', (60, 30))
+    b.part('J3', 'Connector:Screw_Terminal_01x02', 'SIG_OUT', (60, 30))
     b.wire(('U1', '1'), (52, 30))
     b.wire((52, 30), ('J3', '1'))
     b.wire(('J3', '2'), (57, 31), (57, 33))
@@ -359,7 +359,7 @@ def _opamp(b, values, spec):
 
 def _led(b, values, spec):
     v = _v(spec['supply_v'])
-    b.part('J1', 'Connector:Screw_Terminal_01x02', 'ไฟเข้า', (20, 30), mirror='y')
+    b.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', (20, 30), mirror='y')
     b.part('R1', 'Device:R_US', values['R1'], (27.5, 30), rot=90)
     b.part('D1', 'Device:LED', values['D1'], (32, 33), rot=90)
     b.wire(('J1', '1'), ('R1', '1'))

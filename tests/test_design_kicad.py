@@ -42,3 +42,20 @@ def test_zip_opens_as_project():
     data = project_zip(made('led'), 'led', 'ไฟ LED')
     names = zipfile.ZipFile(io.BytesIO(data)).namelist()
     assert sorted(names) == ['led.kicad_pro', 'led.kicad_sch', 'led.kicad_sym'] and all(n.isascii() for n in names)
+
+
+@pytest.mark.parametrize('circuit,extra', CASES)
+def test_schematic_text_is_ascii_for_kicad_fonts(circuit, extra):
+    """ฟอนต์ของ KiCad ไม่มีภาษาไทย (ขึ้นเป็นกล่อง □) จึงต้องเป็นอักษรอังกฤษทั้งไฟล์"""
+    assert write_sch(made(circuit, extra), 'Test').replace('µ', '').isascii()   # µ มีในฟอนต์ KiCad
+
+
+def test_fields_of_turned_parts_read_horizontally():
+    """KiCad หมุนข้อความตามอุปกรณ์: ตัวที่หมุน 90° ต้องเก็บมุมข้อความ 90 จึงจะแสดงแนวนอน และไม่ตั้งชิดซ้ายขวา"""
+    tree = parse(write_sch(made('555_astable'), 'x'))
+    for s in placed(tree):
+        rot = int(float(find(s, 'at')[3]))
+        for p in find_all(s, 'property')[:2]:
+            assert int(float(find(p, 'at')[3])) == (90 if rot in (90, 270) else 0)
+            if rot or find(s, 'mirror'):
+                assert not find(find(p, 'effects'), 'justify')

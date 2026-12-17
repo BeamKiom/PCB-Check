@@ -9,6 +9,9 @@ from .symbols import load
 from .templates import junctions, segments
 
 VERSION = '20250114'
+TITLES_EN = {'555_astable': '555 astable oscillator', '555_monostable': '555 monostable timer',
+             '555_pwm': '555 PWM motor speed control', 'lm317': 'LM317 adjustable supply',
+             'opamp_noninv': 'LM358 non-inverting amplifier', 'led': 'LED with series resistor'}
 
 
 def _id():
@@ -20,8 +23,16 @@ def _font(hide=False, justify=None):
     return f'(effects (font (size 1.27 1.27)){j}{" (hide yes)" if hide else ""})'
 
 
-def _prop(name, value, at, hide=False, justify=None):
-    return f'(property {q(name)} {q(value)} (at {at[0]:g} {at[1]:g} 0) {_font(hide, justify)})'
+def _prop(name, value, at, hide=False, justify=None, angle=0):
+    return f'(property {q(name)} {q(value)} (at {at[0]:g} {at[1]:g} {angle}) {_font(hide, justify)})'
+
+
+def _field_style(p, justify):
+    """KiCad หมุนและกลับด้านข้อความตามอุปกรณ์: อุปกรณ์ที่หมุน 90° เก็บมุม 90 เพื่อให้แสดงแนวนอน
+    และไม่ตั้งชิดซ้าย/ขวา (KiCad จะกลับด้านการชิดตามการหมุน) ใช้กึ่งกลางแทน"""
+    if p.rot or p.mirror:
+        return (90 if p.rot in (90, 270) else 0), None
+    return 0, justify
 
 
 def _text_spots(p):
@@ -43,24 +54,28 @@ def _text_spots(p):
         return (x, y + 3.3), (x, y + 5.1), None
     if p.lib_id.startswith('Transistor_'):
         return (x + 5.08, y - 1.27), (x + 5.08, y + 1.27), 'left'
-    if p.text_left:
-        return (x - 2.54, y - 1.27), (x - 2.54, y + 1.27), 'right'
     sideways = p.lib_id.startswith(('Diode:', 'Device:LED'))   # สัญลักษณ์ที่วางแนวนอนเมื่อไม่หมุน
     if (p.rot in (90, 270)) != sideways:   # วางแนวนอน: ข้อความบน/ล่าง
         return (x, y - 3.3), (x, y + 3.3), None
+    if p.rot or p.mirror:   # ตั้งตรงแต่หมุนอยู่: ข้อความกึ่งกลาง ห่างจากตัวให้พอ
+        dx = -6.35 if p.text_left else 6.35
+        return (x + dx, y - 1.27), (x + dx, y + 1.27), None
+    if p.text_left:
+        return (x - 2.54, y - 1.27), (x - 2.54, y + 1.27), 'right'
     return (x + 2.54, y - 1.27), (x + 2.54, y + 1.27), 'left'
 
 
 def _placed(p, sym, sheet, stem):
     ref_at, val_at, justify = _text_spots(p)
+    angle, justify = _field_style(p, justify)
     power = p.ref.startswith('#')
     pins = ''.join(f'(pin {q(n)} (uuid {q(_id())}))' for n in sym.pins if sym.unit_of[n] in (0, p.unit))
     mirror = f' (mirror {p.mirror})' if p.mirror else ''
     return (f'(symbol (lib_id {q(p.lib_id)}) (at {p.at[0]:g} {p.at[1]:g} {p.rot}){mirror} (unit {p.unit})'
             f' (exclude_from_sim no) (in_bom {"no" if power else "yes"}) (on_board {"no" if power else "yes"}) (dnp no)'
             f' (uuid {q(_id())})'
-            f' {_prop("Reference", p.ref, ref_at, hide=power, justify=justify)}'
-            f' {_prop("Value", p.value, val_at, justify=justify)}'
+            f' {_prop("Reference", p.ref, ref_at, hide=power, justify=justify, angle=angle)}'
+            f' {_prop("Value", p.value, val_at, justify=justify, angle=angle)}'
             f' {_prop("Footprint", p.footprint, p.at, hide=True)}'
             f' {_prop("Datasheet", "~", p.at, hide=True)}'
             f' {pins}'
@@ -78,7 +93,7 @@ def write_sch(t, title, stem='design'):
     sheet = _id()
     used = list(dict.fromkeys(p.lib_id for p in t.parts))
     body = [f'(version {VERSION})', '(generator "pcb_checker")', '(generator_version "9.0")', f'(uuid {q(sheet)})',
-            '(paper "A4")', f'(title_block (title {q(title)}) (comment 1 "ออกแบบอัตโนมัติจากประโยค: ตรวจค่าด้วยตัวคำนวณของเว็บแล้ว"))',
+            '(paper "A4")', f'(title_block (title {q(TITLES_EN.get(t.circuit, title))}) (comment 1 "Auto-designed from a sentence; values re-checked by the web calculator"))',
             '(lib_symbols ' + ' '.join(syms[u].text for u in used) + ')']
     for p in junctions(t):
         body.append(f'(junction (at {p[0]:g} {p[1]:g}) (diameter 0) (color 0 0 0 0) (uuid {q(_id())}))')
