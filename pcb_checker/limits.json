@@ -15,5 +15,6 @@
   "volt_tolerance": 0.05,
   "place_good_mm": 5,
   "place_ok_mm": 15,
-  "place_switch_mm": 10
+  "place_switch_mm": 10,
+  "fix_gap_mm": 0.3
 }

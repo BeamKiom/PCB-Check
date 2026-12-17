@@ -32,6 +32,7 @@ class Limits:
     place_good_mm: float = 5     # C ข้าง IC ไม่เกินนี้ = ใกล้ดี
     place_ok_mm: float = 15      # C ข้าง IC ไม่เกินนี้ = พอใช้ (ผ่าน) เกินนี้เตือน
     place_switch_mm: float = 10  # ไดโอด/ตัวเหนี่ยวนำของตัวแปลงไฟแบบสวิตชิ่ง เกินนี้เตือน
+    fix_gap_mm: float = .3       # ระยะห่างที่ใช้ตอนขยายเส้นให้ (เผื่อบัดกรีมือ โรงงานทำได้ 0.1)
 
     @classmethod
     def load(cls, path=Path(__file__).with_name('limits.json')):

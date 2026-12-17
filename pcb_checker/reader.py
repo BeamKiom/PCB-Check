@@ -87,7 +87,7 @@ def _load(folder):
             raise BoardReadError(f'มี Gerber ชั้นเดียวกันหลายไฟล์ ({names}) ใส่มาทีละบอร์ด')
 
     pieces = [p for side in ('top', 'bottom') for path, text in files.get(side, [])
-              for p in _copper(side, GerberFile.from_string(text, filename=path))]
+              for p in _copper(side, GerberFile.from_string(text, filename=path), path.relative_to(folder).as_posix())]
     if not pieces:
         raise BoardReadError('ไม่พบชั้นทองแดงใน Gerber ชุดนี้')
     holes = [h for kind in ('drill', 'npth') for path, text in files.get(kind, [])
@@ -97,9 +97,9 @@ def _load(folder):
     return Board(pieces, holes, _outline(outline[0]) if outline else None, layers, bool(holes))
 
 
-def _copper(side, file):
+def _copper(side, file, name=None):
     pieces = []
-    for obj in file.objects:
+    for n, obj in enumerate(file.objects):
         shape = _clean(unary_union([_shape(p) for p in obj.to_primitives(MM)]))
         if shape.is_empty:
             continue
@@ -115,13 +115,13 @@ def _copper(side, file):
         width, center = None, None
         if kind == 'trace':
             width, center = obj.aperture.equivalent_width(MM), _center(obj.as_primitive(MM))
-        pieces.append(Piece(side, kind, shape, None if net in NO_NET else net, pins, width, center))
+        pieces.append(Piece(side, kind, shape, None if net in NO_NET else net, pins, width, center, src=(name, n)))
     # แผ่นที่ถูก clear ตัดขาดต้องแยกเป็นคนละชิ้น ไม่อย่างนั้นจะนับว่าต่อกัน
     out = []
     for p in pieces:
         for part in shapely.get_parts(p.shape):
             if not part.is_empty:
-                out.append(Piece(p.layer, p.kind, part, p.net, p.pins, p.width, p.center))
+                out.append(Piece(p.layer, p.kind, part, p.net, p.pins, p.width, p.center, src=p.src))
     return out
 
 

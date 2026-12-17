@@ -19,6 +19,7 @@ class Piece:
     width: float | None = None   # เฉพาะ trace
     center: object = None        # เส้นกึ่งกลาง เฉพาะ trace
     group: int = -1
+    src: tuple | None = None     # (ชื่อไฟล์ในชุด Gerber, ลำดับคำสั่งวาด) ใช้ตอนแก้ไฟล์
 
 
 @dataclass
