@@ -8,6 +8,10 @@ from .parts import pin_role
 
 CAP = re.compile(r'^C\d', re.I)
 RES = re.compile(r'^R\d', re.I)
+DIODE = re.compile(r'^D\d', re.I)
+RELAY_REF = re.compile(r'^(K|RL|RLY|RELAY)\d', re.I)
+# ขาขดลวดของรีเลย์ที่รู้จัก: SRD ของ Songle/Sanyou ขา 1 COM, 2 กับ 5 ขดลวด, 3 NC, 4 NO (ตรงกับ footprint ของ KiCad และ EasyEDA)
+RELAY_COILS = ((re.compile(r'SRD|SANYOU', re.I), ('2', '5')),)
 LIMITS = Path(__file__).with_name('limits.json')
 
 
@@ -94,4 +98,27 @@ def check_wiring(net_pins, roles, table, boxes, off=None):
                 skipped.append(f'ขั้วของ {name}: ไม่รู้ว่าขาไหนเป็นขา +/−')
             elif is_ground(nets['+']) and roles.get(nets['-']) == 'power':
                 add('cap_polarity', ref, f'{name} ใส่กลับขั้ว ขา + ต่อกราวด์ ขา − ต่อ {nets["-"]} ให้กลับด้าน')
+    for ref in sorted(parts):
+        if RELAY_REF.match(ref):
+            _relay(ref, parts[ref], parts, add, skipped)
     return advice, skipped
+
+
+def _relay(ref, pins, parts, add, skipped):
+    """ขดลวดรีเลย์ต้องมีไดโอดคร่อม ไม่งั้นตอนตัดไฟจะเกิดแรงดันพุ่งย้อน"""
+    value = pins[0][0].value
+    coil = [n for p, n in pins if 'COIL' in (p.func or '').upper() or (p.func or '').upper() in ('A1', 'A2')]
+    if len(coil) != 2:
+        numbers = next((c for rx, c in RELAY_COILS if rx.search(value or '')), None)
+        coil = [n for p, n in pins if numbers and p.number in numbers]
+    name = f'{ref} ({value})'
+    if len(coil) != 2:
+        skipped.append(f'ไดโอดคร่อมขดลวด {name}: ไม่รู้ว่าขาไหนเป็นขดลวด')
+        return
+    if coil[0] == coil[1]:
+        return
+    for other, others in parts.items():
+        if DIODE.match(other) and {n for _, n in others} == set(coil):
+            return
+    add('relay_diode', ref, f'{name} ไม่มีไดโอดคร่อมขดลวดรีเลย์ ตอนตัดไฟขดลวดจะเกิดแรงดันพุ่งย้อน ทำให้สวิตช์หรือทรานซิสเตอร์ที่ขับ'
+                            'สึกหรือเสีย ให้ใส่ไดโอด เช่น 1N4148 หรือ 1N4007 คร่อมขดลวด หันขีด (แคโทด) ไปทางไฟบวก')

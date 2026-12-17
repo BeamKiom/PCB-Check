@@ -121,3 +121,22 @@ def test_opamp_without_feedback_is_a_comparator():
                         ('R2', '10k', {'1': 'REF', '2': 'GND'}))
     f = found(nets, roles, 'U1')
     assert 'เปรียบเทียบ' in f.name and 'เปรียบเทียบ' in f.calc.text
+
+
+# ---------- ข้อ 5: ขดลวดรีเลย์ไม่มีไดโอดกันไฟย้อน (บอร์ด motor) ----------
+from pcb_checker.wiring import check_wiring  # noqa: E402
+
+RELAY = {'1': 'MOTOR', '2': 'SW_C', '3': 'DRAIN', '4': 'VCC', '5': 'GND'}
+
+
+def test_relay_coil_without_diode_is_flagged():
+    nets, roles = board(('K1', 'SANYOU_SRD_Form_C', RELAY))
+    advice, _ = check_wiring(nets, roles, Table.load(), {'K1': (0, 0, 1, 1)})
+    (a,) = [a for a in advice if a.rule == 'relay_diode']
+    assert a.refs == ('K1',) and 'ไดโอด' in a.text and a.boxes
+
+
+def test_relay_coil_with_diode_is_fine():
+    nets, roles = board(('K1', 'SRD-12VDC-SL-C', RELAY), ('D5', '1N4148', {'1': ('SW_C', 'K'), '2': ('GND', 'A')}))
+    advice, _ = check_wiring(nets, roles, Table.load(), {})
+    assert not [a for a in advice if a.rule == 'relay_diode']
