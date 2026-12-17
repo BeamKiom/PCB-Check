@@ -86,6 +86,13 @@ def _load(key):
         return found[1]
 
 
+def _board(key):
+    record = _load(key)
+    if 'board' not in record:
+        raise HTTPException(404, 'บอร์ดนี้หมดเวลาแล้ว อัปโหลดใหม่อีกครั้ง')
+    return record
+
+
 def _run(job, *args):
     if not WORKERS.acquire(timeout=120):
         raise HTTPException(503, 'มีคนใช้อยู่เยอะ ลองใหม่อีกครั้ง')
@@ -162,7 +169,7 @@ def _circuits(info, roles):
 
 @app.post('/api/boards/{key}/check')
 def check(key: str, body: CheckRequest):
-    report, skipped, caps = _run(jobs.check, _load(key)['board'], _rails(body))
+    report, skipped, caps = _run(jobs.check, _board(key)['board'], _rails(body))
     return _check_result(report, skipped, caps)
 
 
@@ -190,7 +197,7 @@ def _check_result(report, skipped, caps):
 @app.post('/api/boards/{key}/widen')
 def widen(key: str, body: CheckRequest):
     """ปุ่ม A (spec 4.4): ให้โหลดไฟล์ได้ก็ต่อเมื่อตรวจซ้ำผ่าน"""
-    record = _load(key)
+    record = _board(key)
     done, problems, saved, drawing, rails, checked = _run(jobs.widen_board, record['board'], _rails(body))
     ok = not problems
     download = _save({'fix': done.zip_bytes, 'name': record['name']}) if ok else None

@@ -63,6 +63,10 @@
         <button data-layer="top" aria-pressed="true">ด้านบน</button>
         <button data-layer="bottom" aria-pressed="false">ด้านล่าง</button>
       </div>
+      <div class="switch" role="group" aria-label="ก่อนหรือหลังขยายเส้น" id="versions" hidden>
+        <button data-version="before" aria-pressed="false">ก่อนแก้</button>
+        <button data-version="after" aria-pressed="true">หลังแก้</button>
+      </div>
       <div class="switch" role="group" aria-label="ซูม">
         <button id="zoom-out" aria-label="ซูมออก">−</button>
         <button id="zoom-in" aria-label="ซูมเข้า">+</button>
@@ -97,6 +101,19 @@
         <section id="result" hidden>
           <h2 id="result-title" role="status"></h2>
           <ol id="issues"></ol>
+        </section>
+        <section id="widen-box" hidden>
+          <h2>ให้ช่วยแก้</h2>
+          <p class="hint">ขยายเส้นไฟที่แคบเกินกระแสเท่าที่ทำได้ โดยเว้นห่างเส้นอื่นอย่างน้อย 0.3 mm ไม่ขยับอุปกรณ์</p>
+          <button id="widen" class="main">ขยายเส้นที่แคบ</button>
+          <p class="error" id="widen-error" role="alert"></p>
+          <div id="widen-result" hidden>
+            <p id="widen-title" role="status"></p>
+            <ol id="widen-short"></ol>
+            <ul id="widen-notes"></ul>
+            <button id="widen-download" class="main" disabled>โหลด Gerber ใหม่</button>
+            <small id="widen-warning">ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้แก้ตามรูปนี้ด้วย</small>
+          </div>
         </section>
         <section id="advice-box" hidden>
           <h2>ข้อแนะนำการต่อวงจร</h2>

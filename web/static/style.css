@@ -222,3 +222,21 @@ aside small, #rails-note { color: var(--ink-soft); }
 }
 aside strong { color: inherit; font-weight: 600; }
 #circuits .fix strong, #advice strong { color: #4a3300; }
+
+#widen-box .hint { margin: 4px 0 12px; color: var(--ink-soft); font-size: 15px; line-height: 1.6; }
+#widen { width: 100%; color: var(--silk); background: var(--mask); }
+#widen:hover { background: var(--mask-lift); }
+#widen-error { margin-top: 8px; color: var(--danger); font-size: 15px; }
+#widen-result { margin-top: 14px; }
+#widen-title { padding: 10px 12px; border-radius: 8px; font-weight: 600; line-height: 1.55; }
+#widen-title.good { color: #11573a; background: #e6f4ec; }
+#widen-title.bad { color: var(--danger); background: var(--danger-soft); }
+#widen-short { margin: 0; padding: 0; list-style: none; }
+#widen-short button { width: 100%; padding: 10px 14px; margin-top: 8px; text-align: left; color: var(--ink); background: var(--warn-soft);
+  border: 0; border-left: 4px solid var(--warn); border-radius: 6px; font-size: 15px; line-height: 1.6; transition: background var(--quick); }
+#widen-short button:hover, #widen-short button.on { background: #ffeaa6; }
+#widen-notes { margin: 10px 0 0; padding-left: 20px; color: var(--ink-soft); font-size: 15px; }
+#widen-download { width: 100%; margin-top: 14px; }
+#widen-download:disabled { color: var(--ink-soft); background: var(--line); }
+#widen-warning { display: block; margin-top: 8px; color: var(--warn-ink); }
+#widen-short .more { margin-top: 6px; color: var(--ink-soft); font-size: 15px; }

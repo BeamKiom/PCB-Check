@@ -323,3 +323,16 @@ def test_download_has_warning_file(power_supply):
     z = zipfile.ZipFile(io.BytesIO(r.content))
     assert 'ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว' in z.read('อ่านก่อน.txt').decode('utf-8')
     assert client.get('/api/fixes/nope').status_code == 404
+
+
+def test_results_page_has_widen_button():
+    page = client.get('/').text
+    for part in ('id="widen"', 'id="widen-result"', 'id="widen-download"', 'data-version="after"'):
+        assert part in page
+
+
+def test_download_key_is_not_a_board(power_supply):
+    b = client.post('/api/boards', files=power_supply).json()
+    key = client.post(f'/api/boards/{b["id"]}/widen', json=_vin_rails(b)).json()['download']
+    assert client.post(f'/api/boards/{key}/check', json=_vin_rails(b)).status_code == 404
+    assert client.post(f'/api/boards/{key}/widen', json=_vin_rails(b)).status_code == 404

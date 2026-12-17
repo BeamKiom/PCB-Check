@@ -14,6 +14,8 @@ const el = (tag, props = {}, ...children) => {
 
 let board, rails, layer, view, picked, issues, advice;
 let checked = false, outdated = false, passedCount = 0;  // ผลของการกดตรวจครั้งล่าสุด
+let fixed = null, version = 'before';  // ผลของปุ่มขยายเส้น และภาพที่กำลังดู (ก่อน/หลังแก้)
+const shown = () => version === 'after' ? fixed.drawing : board;
 
 async function call(url, options) {
   let r;
@@ -98,6 +100,7 @@ function start(data) {
   $('work').hidden = $('again').hidden = false;
   checked = outdated = false;
   passedCount = 0;
+  resetWiden();
   $('result').hidden = $('passed-section').hidden = true;
   $('before-check').hidden = false;
   $('check-error').textContent = '';
@@ -158,25 +161,25 @@ function newRail(name, groups) {
 }
 
 function draw() {
-  const svg = $('board');
+  const svg = $('board'), d = shown();
   svg.replaceChildren();
   const root = svgEl('g', {transform: 'scale(1,-1)'}, svg);
-  const [x1, y1, x2, y2] = board.bounds;
+  const [x1, y1, x2, y2] = d.bounds;
   svgEl('rect', {class: 'mask', x: x1, y: y1, width: x2 - x1, height: y2 - y1}, root);
   board.layerNodes = {bottom: svgEl('g', {}, root), top: svgEl('g', {}, root)};
   board.root = root;
-  board.paths = board.copper.map(c => {
+  board.paths = d.copper.map(c => {
     const p = svgEl('path', {d: c.path, 'fill-rule': 'nonzero'}, board.layerNodes[c.layer]);
     p.dataset.group = c.group;
     return {...c, node: p};
   });
-  board.holeNode = svgEl('path', {class: 'hole', d: board.holes}, root);
-  svgEl('path', {class: 'edge', d: board.outline}, root);
+  board.holeNode = svgEl('path', {class: 'hole', d: d.holes}, root);
+  svgEl('path', {class: 'edge', d: d.outline}, root);
   board.boxes = svgEl('g', {}, root);
 }
 
 function paint() {
-  const rail = new Set(rails.flatMap(r => r.groups)), on = new Set(picked?.groups);
+  const rail = new Set((version === 'after' ? fixed.rails : rails).flatMap(r => r.groups)), on = new Set(picked?.groups);
   for (const p of board.paths) {
     p.node.setAttribute('class', ['copper', p.pad && 'pad', p.layer !== layer && 'back', rail.has(p.group) && 'rail',
       on.has(p.group) && 'on'].filter(Boolean).join(' '));
@@ -217,7 +220,7 @@ function zoomTo([x1, y1, x2, y2], margin) {
   flyTo({x: x1 - margin, y: -y2 - margin, w, h});
 }
 function fit() {  // เผื่อที่บนล่างให้แถบปุ่มและคำอธิบายสี จะได้ไม่บังบอร์ด
-  const [x1, y1, x2, y2] = board.bounds, box = $('board').getBoundingClientRect();
+  const [x1, y1, x2, y2] = shown().bounds, box = $('board').getBoundingClientRect();
   const k = Math.max((x2 - x1) / (box.width - 48), (y2 - y1) / (box.height - 144)), w = k * box.width, h = k * box.height;
   flyTo({x: (x1 + x2 - w) / 2, y: -(y1 + y2 + h) / 2, w, h});
 }
@@ -275,6 +278,7 @@ $('board').onpointerup = $('board').onpointercancel = e => {
 };
 
 function pick(group) {
+  if (version === 'after') group = undefined;  // ภาพหลังแก้ดูได้อย่างเดียว
   if (group === undefined) {
     picked = null;
   } else {
@@ -308,6 +312,10 @@ $('picked-add').onclick = () => {
 /* ---------- เส้นไฟและผลตรวจ ---------- */
 // ผลเก่าใช้ไม่ได้แล้วเมื่อแก้เส้นไฟหรือกระแส
 function stale() {
+  if (fixed) {
+    $('widen-title').textContent = 'แก้ข้อมูลเส้นไฟแล้ว กดขยายอีกครั้ง';
+    $('widen-download').disabled = true;
+  }
   if (!checked) return;
   outdated = true;
   $('result-title').textContent = 'แก้ข้อมูลแล้ว กดตรวจอีกครั้ง';
@@ -418,7 +426,7 @@ function withNumbers(text) {
 }
 
 function showAdvice(a, button) {
-  for (const b of document.querySelectorAll('#advice button, #circuits button')) b.classList.toggle('on', b === button);
+  for (const b of document.querySelectorAll('#advice button, #circuits button, #widen-short button')) b.classList.toggle('on', b === button);
   advice = a;
   drawBoxes();
   if (!a.boxes.length) return;
@@ -456,10 +464,59 @@ $('check').onclick = () => busy($('check'), 'กำลังตรวจ…', $(
   Object.assign(board.capacity, result.capacity);
   drawRails();
   pick(undefined);
+  resetWiden();
+  $('widen-box').hidden = !(board.has_design && issues.some(i => i.rule === 'power_width'));
   drawBoxes();
   drawSummary();
   showTab('result');
 });
+
+/* ---------- ปุ่ม A: ขยายเส้นที่แคบ ---------- */
+function resetWiden() {
+  fixed = null;
+  if (version !== 'before') setVersion('before');
+  $('versions').hidden = $('widen-result').hidden = $('widen-box').hidden = true;
+  $('widen-error').textContent = '';
+}
+function setVersion(v) {
+  version = v;
+  for (const b of document.querySelectorAll('[data-version]')) b.setAttribute('aria-pressed', b.dataset.version === v);
+  pick(undefined);
+  draw();
+  setLayer(layer);
+}
+for (const b of document.querySelectorAll('[data-version]')) b.onclick = () => setVersion(b.dataset.version);
+
+const LAYER_TH = {top: 'ด้านบน', bottom: 'ด้านล่าง'};
+$('widen').onclick = () => busy($('widen'), 'กำลังขยายและตรวจซ้ำ…', $('widen-error'), async () => {
+  const body = {rails: rails.map(r => ({name: r.name.trim(), groups: r.groups, amps: r.amps === '' ? null : +r.amps,
+    guessed: r.guessed && r.amps !== ''}))};
+  const r = await call(`/api/boards/${board.id}/widen`,
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  fixed = r.drawing ? r : null;
+  $('widen-result').hidden = false;
+  const nets = [...new Set(r.changed.map(c => c.net))];
+  const left = r.check ? r.check.issues.filter(i => i.rule === 'power_width').length : null;
+  $('widen-title').replaceChildren(...withNumbers(!r.changed.length ? (r.short.length
+      ? 'ไม่มีท่อนไหนที่ขยายได้ เพราะชิดเส้นอื่นอยู่แล้ว' : 'ไม่มีเส้นไฟที่แคบเกินกระแสที่กรอกไว้')
+    : `ขยายแล้ว ${r.changed.length} ท่อน (${nets.join(', ')})` + (r.ok
+      ? ` ตรวจไฟล์ใหม่ซ้ำแล้วผ่าน` + (left ? ` · ยังแคบอยู่ ${left} จุด` : ' · เส้นไฟกว้างพอทุกจุดแล้ว')
+      : ' แต่ตรวจซ้ำไม่ผ่าน จึงไม่ให้โหลด')));
+  $('widen-title').className = r.ok ? 'good' : 'bad';
+  const SHOW = 6;
+  $('widen-short').replaceChildren(...r.short.slice(0, SHOW).map(s => {
+    const text = `${s.net} ${LAYER_TH[s.layer]}: ตรงนี้ขยายได้แค่ ${s.got.toFixed(2)} mm (ต้องการ ${s.need.toFixed(2)} mm) ลองจัดเส้นใหม่ หรือแก้เอง`;
+    const b = el('button', {onclick: () => showAdvice({boxes: [s.box]}, b)}, el('span', {}, ...withNumbers(text)));
+    return el('li', {}, b);
+  }));
+  if (r.short.length > SHOW) $('widen-short').append(el('li', {className: 'more', textContent: `และอีก ${r.short.length - SHOW} จุด`}));
+  $('widen-notes').replaceChildren(...[...(r.changed.length ? r.problems : []), ...r.untouched].map(t => el('li', {textContent: t})));
+  $('widen-download').disabled = !r.download;
+  $('widen-download').dataset.key = r.download || '';
+  $('versions').hidden = !fixed;
+  if (fixed) setVersion('after');
+});
+$('widen-download').onclick = () => { location.href = `/api/fixes/${$('widen-download').dataset.key}`; };
 
 function gauge(i) {
   const row = el('span', {className: 'gauge'}, el('strong', {textContent: `${i.measured.toFixed(2)} mm`}));
@@ -471,7 +528,7 @@ function gauge(i) {
 
 function drawBoxes(active) {
   board.boxes.replaceChildren();
-  for (const [n, i] of issues.entries()) {
+  for (const [n, i] of (version === 'after' ? fixed.check?.issues || [] : issues).entries()) {
     if (i.layer && i.layer !== layer) continue;  // ขอบบอร์ดไม่มีด้าน
     for (const [x1, y1, x2, y2] of i.boxes) {
       svgEl('rect', {class: i === active ? 'box on' : 'box', x: x1, y: y1, width: x2 - x1, height: y2 - y1}, board.boxes);
