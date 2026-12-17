@@ -110,3 +110,43 @@ def test_circuit_table_lists_each_method():
 def test_data_matches_mode(mode, task, ok):
     from train.evaluate import wrong_data
     assert (wrong_data(mode, task) is None) == ok
+
+
+def test_design_scores_counts_each_level():
+    from train.evaluate import design_scores
+    want = [{'circuit': 'led', 'supply_v': 5, 'led_a': None, 'color': None}, {'circuit': 'unknown'}]
+    rows = [{'task': 'design', 'want': w} for w in want]
+    got = [{'circuit': 'led', 'supply_v': 5.02, 'led_a': None, 'color': None}, None]
+    s = design_scores(rows, got)
+    assert s['valid_json'] == .5 and s['circuit'] == .5 and s['numbers'] == 1.0 and s['exact'] == .5 and s['unknown_recall'] == 0
+
+
+def test_design_numbers_need_nulls_and_one_percent():
+    from train.evaluate import design_scores
+    w = {'circuit': 'lm317', 'vout_v': 5, 'vout_min_v': None, 'vout_max_v': None, 'vin_v': 12, 'load_a': None}
+    off = dict(w, vin_v=12.5)              # คลาดเกิน 1%
+    extra = dict(w, load_a=0.5)            # เฉลยเป็น null แต่ตอบค่า
+    s = design_scores([{'task': 'design', 'want': w}] * 3, [w, off, extra])
+    assert s['circuit'] == 1 and s['numbers'] == pytest.approx(1 / 3) and s['exact'] == pytest.approx(1 / 3)
+
+
+def test_rules_answers_are_parseable_specs():
+    from pcb_checker.llm_format import parse_design
+    from train.evaluate import rules_answers
+    rows = [{'task': 'design', 'text': 'ไฟกะพริบ 2 Hz ใช้ถ่าน 9V'}, {'task': 'design', 'text': 'วิทยุ FM'}]
+    got = [parse_design(t) for t in rules_answers(rows)]
+    assert got[0]['circuit'] == '555_astable' and got[0]['freq_hz'] == 2 and got[1] == {'circuit': 'unknown'}
+
+
+def test_rules_only_for_design_and_design_needs_rules_or_model():
+    from train.evaluate import wrong_data
+    assert wrong_data('rules', 'nets') and wrong_data('keyword', 'design') and wrong_data('table', 'design')
+    assert wrong_data('rules', 'design') is None and wrong_data('model', 'design') is None
+
+
+def test_compare_keeps_design_out_of_current_table():
+    from train.compare import groups
+    design = {'valid_json': 1, 'circuit': 1, 'numbers': 1, 'exact': 1, 'unknown_recall': 1}
+    current = {'exact': .5, 'within_one': .8}
+    g = groups({'d': design, 'c': current})
+    assert list(g['design']) == ['d'] and list(g['current']) == ['c']

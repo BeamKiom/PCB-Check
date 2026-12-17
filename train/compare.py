@@ -1,5 +1,6 @@
 """รวมผลใน results/ เป็นตาราง: python -m train.compare keyword qwen-before qwen-after table-current qwen-after-current
-ผลงานเดากระแส (มีคีย์ exact) เป็นตารางที่สอง งานบอกหมวดวงจร (มีคีย์ items) เป็นตารางที่สาม"""
+ผลงานเดากระแส (มีคีย์ exact) เป็นตารางที่สอง งานบอกหมวดวงจร (มีคีย์ items) เป็นตารางที่สาม
+งานออกแบบจากประโยค (มีคีย์ unknown_recall) เป็นตารางที่สี่"""
 import json
 import sys
 from pathlib import Path
@@ -39,12 +40,31 @@ def circuit_table(results):
     return '\n'.join(lines)
 
 
+def design_table(results):
+    """results: {ชื่อ: ผลจาก design_scores}"""
+    lines = ['| วิธี | เลือกวงจรถูก | ตัวเลขถูกครบ | ถูกทั้งก้อน | หาวงจรที่ทำไม่ได้เจอ | JSON ถูก |',
+             '|---|---|---|---|---|---|']
+    for name, r in results.items():
+        lines.append(f'| {name} | {r["circuit"]:.1%} | {r["numbers"]:.1%} | {r["exact"]:.1%} '
+                     f'| {r["unknown_recall"]:.0%} | {r["valid_json"]:.0%} |')
+    return '\n'.join(lines)
+
+
+def groups(results):
+    """แยกผลตามงานด้วยคีย์ที่มีเฉพาะงานนั้น (งานออกแบบก็มีคีย์ exact จึงต้องแยกก่อนงานกระแส)"""
+    out = {'design': {}, 'circuit': {}, 'current': {}, 'nets': {}}
+    for n, r in results.items():
+        kind = ('design' if 'unknown_recall' in r else 'circuit' if 'items' in r else 'current' if 'exact' in r else 'nets')
+        out[kind][n] = r
+    return out
+
+
 def main():
     results = {n: json.loads((RESULTS / f'{n}.json').read_text(encoding='utf-8')) for n in sys.argv[1:]}
-    nets = {n: r for n, r in results.items() if 'exact' not in r and 'items' not in r}
-    amps = {n: r for n, r in results.items() if 'exact' in r}
-    kinds = {n: r for n, r in results.items() if 'items' in r}
-    text = '\n\n'.join(t for t in (nets and table(nets), amps and current_table(amps), kinds and circuit_table(kinds)) if t)
+    g = groups(results)
+    nets, amps, kinds, design = g['nets'], g['current'], g['circuit'], g['design']
+    text = '\n\n'.join(t for t in (nets and table(nets), amps and current_table(amps), kinds and circuit_table(kinds),
+                                    design and design_table(design)) if t)
     print(text)
     (RESULTS / 'compare.md').write_text(text + '\n', encoding='utf-8')
 

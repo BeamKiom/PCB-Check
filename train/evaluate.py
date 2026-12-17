@@ -4,6 +4,7 @@
   python -m train.evaluate --table --data data/test_current.jsonl --name table-current   ตารางอย่างเดียว (ไม่ใช้ GPU)
   python -m train.evaluate --model Qwen/Qwen3-1.7B --name before       โมเดลก่อนเทรน
   python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/lora --name after
+  python -m train.evaluate --rules --data data/test_design.jsonl --name rules-design   กฎจับคำงานออกแบบ (ไม่ใช้ GPU)
 ผลเก็บที่ results/<name>.json
 """
 import argparse
@@ -14,7 +15,8 @@ from pathlib import Path
 from dataset.labels import keyword_rule
 from pcb_checker.easyeda import Pin
 from pcb_checker.circuits import CircuitTable
-from pcb_checker.llm_format import ROLES, circuit_answer, current_answer, parse_circuits, parse_currents, parse_roles, summary_is_safe
+from pcb_checker.llm_format import (ROLES, circuit_answer, current_answer, design_answer, parse_circuits, parse_currents,
+                                    parse_design, parse_roles, summary_is_safe)
 from pcb_checker.parts import LEVELS, Table, estimate
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,6 +113,42 @@ def circuit_scores(rows, answers):
             'unseen': _circuit_part([(w, g) for w, g, s in items if not s])}
 
 
+def _same(want, got):
+    if isinstance(want, (int, float)) and isinstance(got, (int, float)) and not isinstance(got, bool):
+        return abs(got - want) <= .01 * abs(want)
+    return want == got
+
+
+def design_scores(rows, specs):
+    """specs: สเปกที่อ่านได้ต่อข้อ หรือ None ถ้าตอบ JSON ไม่ได้
+    numbers: ทุกช่องที่เฉลยมีค่าคลาดไม่เกิน 1% และช่องที่เฉลยเป็น null ต้องตอบ null (คิดเฉพาะข้อที่เลือกวงจรถูกและไม่ใช่ unknown)"""
+    right, numbers, exact = 0, [], 0
+    for row, got in zip(rows, specs):
+        want = row['want']
+        if not got or got.get('circuit') != want['circuit']:
+            continue
+        right += 1
+        if want['circuit'] == 'unknown':
+            exact += 1
+            continue
+        ok = all(_same(v, got.get(k)) for k, v in want.items() if k != 'circuit')
+        numbers.append(ok)
+        exact += ok
+    n = max(1, len(rows))
+    unknown = [g for r, g in zip(rows, specs) if r['want']['circuit'] == 'unknown']
+    said_unknown = [r for r, g in zip(rows, specs) if g and g.get('circuit') == 'unknown']
+    return {'rows': len(rows), 'valid_json': sum(g is not None for g in specs) / n,
+            'circuit': right / n, 'numbers': sum(numbers) / max(1, len(numbers)), 'exact': exact / n,
+            'unknown_recall': sum(bool(g) and g.get('circuit') == 'unknown' for g in unknown) / max(1, len(unknown)),
+            'unknown_precision': sum(r['want']['circuit'] == 'unknown' for r in said_unknown) / max(1, len(said_unknown))}
+
+
+def rules_answers(rows):
+    """ตัวเทียบงานออกแบบ: กฎจับคำตัวเดียวกับที่เว็บใช้เมื่อไม่มีโมเดล"""
+    from pcb_checker.design.rules import parse_rules
+    return [design_answer(parse_rules(r['text'])) for r in rows]
+
+
 def table_answers(rows):
     """ตัวเทียบ: ตารางที่ซ่อนรุ่น test_only ดูขาชุดเดียวกับที่โมเดลเห็น
     งาน circuit: ตารางวงจร (circuits.json) ที่ซ่อนรุ่น test_only ตอบหมวดเฉพาะรุ่นที่รู้จัก ที่เหลือ null"""
@@ -176,8 +214,16 @@ def show(result):
         print(f'\nข้อความสรุปที่ตัวเลขและเส้นถูกครบ: {result["summary_safe"]:.0%}')
 
 
+def show_design(r):
+    print(f'\nออกแบบจากประโยค: {r["rows"]} ประโยค  เลือกวงจรถูก {r["circuit"]:.1%}  ตัวเลขถูกครบ {r["numbers"]:.1%}  '
+          f'ถูกทั้งก้อน {r["exact"]:.1%}  JSON ถูกรูปแบบ {r["valid_json"]:.0%}')
+    print(f'  วงจรที่ทำไม่ได้: หาเจอ (recall) {r["unknown_recall"]:.0%}  ตอบ unknown ถูก (precision) {r["unknown_precision"]:.0%}')
+
+
 def wrong_data(mode, task):
-    """กฎจับคำใช้กับงานหน้าที่เส้นเท่านั้น ตารางใช้กับงานเดากระแสและงานบอกหมวดวงจร โมเดลใช้ได้ทุกงาน"""
+    """กฎจับคำใช้กับงานหน้าที่เส้น ตารางใช้กับงานเดากระแสและงานบอกหมวดวงจร --rules ใช้กับงานออกแบบ โมเดลใช้ได้ทุกงาน"""
+    if mode == 'rules' and task != 'design':
+        return '--rules ใช้กับ test_design.jsonl หรือ test_design_human.jsonl เท่านั้น'
     if mode == 'keyword' and task not in ('nets', 'summary'):
         return '--keyword ใช้กับ test.jsonl เท่านั้น'
     if mode == 'table' and task not in ('current', 'circuit'):
@@ -189,6 +235,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--keyword', action='store_true')
     ap.add_argument('--table', action='store_true', help='ตัวเทียบตารางอย่างเดียว สำหรับงานเดากระแส')
+    ap.add_argument('--rules', action='store_true', help='กฎจับคำ สำหรับงานออกแบบวงจรจากประโยค')
     ap.add_argument('--model')
     ap.add_argument('--adapter')
     ap.add_argument('--name')
@@ -196,16 +243,20 @@ def main():
     ap.add_argument('--limit', type=int, help='ใช้แค่กี่ข้อแรก สำหรับลองว่ารันได้')
     ap.add_argument('--data', default=ROOT / 'data' / 'test.jsonl')
     args = ap.parse_args()
-    if args.keyword + args.table + bool(args.model) != 1:
-        ap.error('เลือก --keyword, --table หรือ --model อย่างใดอย่างหนึ่ง')
+    if args.keyword + args.table + args.rules + bool(args.model) != 1:
+        ap.error('เลือก --keyword, --table, --rules หรือ --model อย่างใดอย่างหนึ่ง')
     rows = load(args.data)[:args.limit]
     task = rows[0]['task'] if rows else 'nets'
     current = task in ('current', 'circuit')
-    if problem := wrong_data('keyword' if args.keyword else 'table' if args.table else 'model', task):
+    mode = 'keyword' if args.keyword else 'table' if args.table else 'rules' if args.rules else 'model'
+    if problem := wrong_data(mode, task):
         ap.error(problem)
     texts = (keyword_answers(rows) if args.keyword else table_answers(rows) if args.table
-             else model_answers(rows, args.model, args.adapter, args.batch))
-    if task == 'circuit':
+             else rules_answers(rows) if args.rules else model_answers(rows, args.model, args.adapter, args.batch))
+    if task == 'design':
+        result = design_scores(rows, [parse_design(t) for t in texts])
+        show_design(result)
+    elif task == 'circuit':
         result = circuit_scores(rows, [parse_circuits(t, len(r['want'])) for r, t in zip(rows, texts)])
         show_circuit(result)
     elif current:
@@ -216,11 +267,11 @@ def main():
         if args.keyword:
             result['summary_safe'] = None  # กฎจับคำไม่ได้ทำงานสรุป
         show(result)
-    name = args.name or ('keyword' if args.keyword else f'table-{task}' if args.table else 'model')
+    name = args.name or ('keyword' if args.keyword else f'table-{task}' if args.table else 'rules-design' if args.rules else 'model')
     out = ROOT / 'results' / f'{name}.json'
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps({'args': {k: str(v) for k, v in vars(args).items() if k != 'data'}, **result,
-                               **({} if args.keyword or args.table else {'answers': texts})}, ensure_ascii=False, indent=1), encoding='utf-8')
+                               **({} if args.keyword or args.table or args.rules else {'answers': texts})}, ensure_ascii=False, indent=1), encoding='utf-8')
     print(f'\nเก็บผลที่ results/{name}.json')
 
 

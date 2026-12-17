@@ -38,6 +38,7 @@ script จะวัดโมเดลก่อนเทรน ลองเทร
 python -m train.evaluate --table --data data/test_current.jsonl --name table-current   # ตารางอย่างเดียว ไม่ใช้ GPU
 python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/qwen/best --data data/test_current.jsonl --name qwen-after-current
 python -m train.evaluate --table --data data/test_circuit.jsonl --name table-circuit   # ตารางวงจรอย่างเดียว
+python -m train.evaluate --rules --data data/test_design.jsonl --name rules-design   # กฎจับคำงานออกแบบ ไม่ใช้ GPU
 python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/qwen/best --data data/test_circuit.jsonl --name qwen-after-circuit
 python -m train.compare keyword qwen-before qwen-after table-current qwen-before-current qwen-after-current \
   table-circuit qwen-before-circuit qwen-after-circuit
