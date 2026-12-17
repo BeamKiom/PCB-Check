@@ -262,3 +262,25 @@ def test_verify_rejects_route_narrower_than_asked(tmp_path, monkeypatch):
     monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: fake_ses(thin))
     out = rr.reroute(data, board, d, lay, {'VIN': 1}, 'bottom', LIMITS, ['x'])
     assert out.zip_bytes is None and any('แคบ' in p for p in out.problems)
+
+
+def test_old_trace_missing_from_design_is_rejected(tmp_path, monkeypatch):
+    """Gerber มีลายที่ไฟล์โปรเจกต์ไม่มี (export คนละครั้ง) ลบไม่ได้ จึงต้องไม่ให้โหลด"""
+    pads = [('pad', x, y, 8 * U, None) for x, y, _ in SPOTS]
+    data = make_zip(top=pads, bottom=pads + [('line', 5, 5, 15, 5, .5, None), ('line', 5, 10, 15, 10, .5, None),
+                                             ('line', 15, 15, 12, 15, .5, None)],
+                    pth=[(x, y, 1) for x, y, _ in SPOTS], outline=SQUARE)
+    _, _, d, lay = psu_board(tmp_path)
+    board = open_zip(data, tmp_path, 'extra.zip')
+    apply_design(board, d)
+    monkeypatch.setattr(rr, 'run_freerouting', lambda *a, **k: fake_ses(GOOD))
+    out = rr.reroute(data, board, d, lay, {}, 'bottom', LIMITS, ['x'])
+    assert out.zip_bytes is None and any('ลายเดิม' in p for p in out.problems)
+
+
+def test_track_matching_allows_export_rounding(tmp_path):
+    """ไฟล์โปรเจกต์กับ Gerber ของ EasyEDA เลื่อนกันได้ราว 0.003 mm (เจอในบอร์ด Geo จริง)"""
+    data, board, d, lay = psu_board(tmp_path)
+    dx, dy = _offset(board, d)
+    _, lost = rr.replace_tracks(data, board, lay, [], (dx + .004, dy - .004))
+    assert lost == []

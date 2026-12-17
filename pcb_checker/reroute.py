@@ -125,6 +125,7 @@ def _length(pts):
 MIN_SIGNAL = 0.25  # mm เส้นสัญญาณไม่แคบกว่านี้ (spec 4.4)
 DSN_LAYER = {'top': 'F.Cu', 'bottom': 'B.Cu'}
 LAYER_OF_DSN = {v: k for k, v in DSN_LAYER.items()}
+TRACK_TOL = 0.01  # mm ไฟล์โปรเจกต์กับ Gerber เลื่อนกันได้ราว 0.003 mm (ปัดเศษตอน export)
 ROUTE_LOCK = threading.Lock()  # Freerouting ใช้ CPU หนัก รันทีละงาน
 
 
@@ -270,14 +271,19 @@ def replace_tracks(zip_bytes, board, layout, wires, offset):
             g = GerberText(z.read(name).decode('utf-8', errors='replace'))
             segs = [(net, (a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy))
                     for lay, _, pts, net in layout.tracks if lay == layer for a, b in zip(pts, pts[1:])]
-            found = set()
+            found, extra = set(), 0
             for n, start, end, _ in g.draws():
                 for i, (_, a, b) in enumerate(segs):
-                    if i not in found and (near(start, a) and near(end, b) or near(start, b) and near(end, a)):
+                    if i not in found and (near(start, a, TRACK_TOL) and near(end, b, TRACK_TOL)
+                                           or near(start, b, TRACK_TOL) and near(end, a, TRACK_TOL)):
                         g.move_only(n)
                         found.add(i)
                         break
+                else:
+                    extra += start != end  # ลายใน Gerber ที่ไฟล์โปรเจกต์ไม่มี (จุดเดียวคือ pad ที่วาดด้วยเส้น)
             lost += sorted({f'{net} ({LAYER_TH[layer]})' for i, (net, _, _) in enumerate(segs) if i not in found})
+            if extra:
+                lost.append(f'ลายเดิม{LAYER_TH[layer]} {extra} ท่อนที่ไม่มีในไฟล์โปรเจกต์')
             for lay, w, pts, _ in wires:
                 if lay == layer and len(pts) > 1:
                     g.add_wire(w, pts)
