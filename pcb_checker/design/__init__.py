@@ -57,3 +57,51 @@ def verify(t, picked, spec):
         ok = _close(calc.value, (spec['supply_v'] - CHECKER_VF) / parse_value(picked.values['R1'], 'ohm'))
     text = ('✅ ตัวคำนวณเดิมได้ค่าตรงกัน: ' if ok else '⚠ ตัวคำนวณเดิมได้ค่าไม่ตรง: ') + calc.text
     return Verified(ok and not advice, text, advice)
+
+
+@dataclass
+class Design:
+    spec: dict          # สเปกหลังเติมค่าที่เดา
+    guessed: list       # ช่องที่ระบบเดาให้
+    picked: object      # values.Picked
+    template: object    # templates.Template
+    verified: Verified
+    svg: str
+    steps: list         # บรรทัดคำนวณที่เล่นตอนออกแบบ
+
+
+def _model_spec(text):
+    """ถามโมเดล คืนสเปก หรือ None ถ้าไม่มีโมเดลหรือคำตอบไม่ใช่รูปแบบงานนี้ (ชื่อวงจรแปลก ช่องเกิน)"""
+    from .. import interpret
+    from ..llm_format import DESIGN_FIELDS, design_messages, parse_design
+    got = parse_design(interpret.ask(design_messages(text), timeout=60))
+    if got is None:
+        return None
+    c = got['circuit']
+    if c == 'unknown':
+        return got
+    if c not in DESIGN_FIELDS or set(got) - {'circuit', *DESIGN_FIELDS[c]}:
+        return None
+    return got
+
+
+def parse(text):
+    """ประโยค → (สเปก, 'model' | 'rules'): ถามโมเดลก่อน ใช้กฎจับคำเมื่อไม่มีโมเดลหรือโมเดลตอบผิดรูปแบบ"""
+    from .rules import parse_rules
+    spec = _model_spec(text)
+    return (spec, 'model') if spec is not None else (parse_rules(text), 'rules')
+
+
+def build(spec):
+    """สเปก → Design หรือข้อความไทยบอกเหตุผลที่ออกแบบไม่ได้"""
+    from .spec import check_spec
+    from .svg import render_svg
+    from .templates import template
+    from .values import pick
+    checked = check_spec(spec)
+    if checked.problem:
+        return checked.problem
+    s = checked.spec
+    picked = pick(s)
+    t = template(s['circuit'], picked, s)
+    return Design(s, checked.guessed, picked, t, verify(t, picked, s), render_svg(t), list(picked.steps))

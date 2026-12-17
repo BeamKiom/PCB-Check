@@ -268,3 +268,48 @@ def parse_circuits(text, count):
         else:
             return None
     return out
+
+
+# ---------- งานออกแบบ: ประโยค → สเปกวงจร ----------
+
+DESIGN_FIELDS = {
+    '555_astable': ('freq_hz', 'duty', 'supply_v'),
+    '555_monostable': ('time_s', 'supply_v'),
+    '555_pwm': ('freq_hz', 'supply_v', 'load_a'),
+    'lm317': ('vout_v', 'vout_min_v', 'vout_max_v', 'vin_v', 'load_a'),
+    'opamp_noninv': ('gain', 'gain_min', 'gain_max', 'supply_v'),
+    'led': ('supply_v', 'led_a', 'color'),
+}
+DESIGN_SYSTEM = (
+    'แปลงประโยคที่คนพิมพ์ขอวงจร เป็นสเปก JSON บรรทัดเดียว เลือก circuit จาก 6 แบบ:\n'
+    '555_astable (กำเนิดความถี่ ไฟกะพริบ): freq_hz, duty (0–1), supply_v\n'
+    '555_monostable (ตั้งเวลา หน่วงเวลา): time_s, supply_v\n'
+    '555_pwm (ปรับความเร็วมอเตอร์ หรี่ไฟ PWM): freq_hz, supply_v, load_a\n'
+    'lm317 (ภาคจ่ายไฟ แรงดันคงที่หรือปรับได้): vout_v หรือ vout_min_v กับ vout_max_v, vin_v, load_a\n'
+    'opamp_noninv (ขยายสัญญาณ): gain หรือ gain_min กับ gain_max, supply_v\n'
+    'led (ไฟ LED กับตัวต้านทาน): supply_v, led_a, color (red/yellow/green/blue/white)\n'
+    'ถ้าไม่ใช่ 6 แบบนี้ ตอบ {"circuit": "unknown"}\n'
+    'ใส่ทุกช่องของวงจรนั้นตามลำดับ ช่องที่ประโยคไม่ได้บอกให้เป็น null '
+    'ตัวเลขเป็นหน่วยฐาน (Hz, s, V, A, เท่า) เช่น 2 kHz → 2000, 500 มิลลิวินาที → 0.5, 20 mA → 0.02')
+
+
+def design_messages(text):
+    return [{'role': 'system', 'content': DESIGN_SYSTEM}, {'role': 'user', 'content': text}]
+
+
+def design_answer(spec):
+    """คำตอบที่ต้องการ: ช่องตามลำดับของวงจร (unknown มีแค่ circuit)"""
+    c = spec['circuit']
+    out = {'circuit': c, **{k: spec.get(k) for k in DESIGN_FIELDS.get(c, ())}}
+    return json.dumps(out, ensure_ascii=False)
+
+
+def parse_design(text):
+    """อ่านสเปกจากคำตอบโมเดล คืน dict หรือ None ถ้าไม่ใช่ JSON object ที่มี circuit"""
+    text = re.sub(r'<think>.*?</think>', '', text or '', flags=re.S)
+    start = text.find('{')
+    try:
+        got = json.JSONDecoder().raw_decode(text[start:])[0] if start >= 0 else None
+    except json.JSONDecodeError:
+        return None
+    return got if isinstance(got, dict) and 'circuit' in got else None
