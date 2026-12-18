@@ -1,4 +1,8 @@
 'use strict';
+// หน้า app แยกเป็น 2 มุม: ?page=design แสดงแค่ออกแบบวงจร, ?page=check (ค่าเริ่ม) แสดงแค่ตรวจ PCB
+document.body.dataset.page = new URLSearchParams(location.search).get('page') === 'design' ? 'design' : 'check';
+for (const a of document.querySelectorAll('.pages a')) if (a.dataset.for === document.body.dataset.page) a.setAttribute('aria-current', 'page');
+
 const $ = id => document.getElementById(id);
 const svgEl = (tag, attrs, parent) => {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);

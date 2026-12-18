@@ -339,3 +339,13 @@ aside strong { color: inherit; font-weight: 600; }
   .design-row { flex-direction: column; }
   .design-body { grid-template-columns: 1fr; }
 }
+
+/* แยกหน้า: ออกแบบวงจร / ตรวจ PCB */
+[data-page="design"] #start > .intro, [data-page="design"] #upload { display: none; }
+[data-page="check"] #maker { display: none; }
+[data-page="design"] #maker { width: min(100%, 1100px); justify-self: center; }
+.pages { display: flex; gap: 4px; margin-left: 12px; }
+.pages a { padding: 6px 14px; border-radius: 999px; color: var(--silk-soft); text-decoration: none; font-size: 15px; }
+.pages a:hover { color: var(--silk); background: rgba(255,255,255,.08); }
+.pages a[aria-current="page"] { color: var(--mask); background: var(--silk); font-weight: 600; }
+body:not(.at-start) .pages { display: none; }

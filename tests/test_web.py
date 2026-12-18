@@ -427,7 +427,7 @@ def test_results_page_has_reroute_button():
 def test_home_is_landing_page_with_two_buttons():
     page = client.get('/').text
     assert 'id="board"' in page and 'hero.js' in page and 'logo.png' in page
-    assert 'href="app.html#maker"' in page and 'href="app.html"' in page
+    assert 'href="app.html?page=design"' in page and 'href="app.html?page=check"' in page
     for path in ('/hero.js', '/hero.css', '/board.json', '/logo.png', '/vendor/three.module.js', '/vendor/three.core.js'):
         assert client.get(path).status_code == 200, path
 
@@ -435,3 +435,12 @@ def test_home_is_landing_page_with_two_buttons():
 def test_app_page_moved_and_links_home():
     page = client.get('/app.html').text
     assert 'id="maker"' in page and 'id="start"' in page and 'href="./"' in page
+
+
+def test_app_page_switches_between_design_and_check():
+    page = client.get('/app.html').text
+    assert 'href="app.html?page=design"' in page and 'href="app.html?page=check"' in page
+    js = client.get('/app.js').text
+    assert "get('page')" in js and 'dataset.page' in js
+    css = client.get('/style.css').text
+    assert '[data-page="design"] #upload' in css and '[data-page="check"] #maker' in css
