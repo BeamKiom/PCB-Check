@@ -94,6 +94,13 @@
       <ol class="play-steps" id="play-steps" aria-label="ขั้นตอนการออกแบบ">
         <li>อ่านประโยค</li><li>คำนวณค่า</li><li>วางอุปกรณ์</li><li>ลากสาย</li><li>ตรวจซ้ำ</li>
       </ol>
+      <div class="looks" role="group" aria-label="เลือกแบบวงจร">
+        <span>แบบวงจร:</span>
+        <span id="maker-variants"></span>
+        <button type="button" id="look-next" class="quiet">ขอแบบอื่น</button>
+        <button type="button" id="look-layout" class="quiet">สลับผัง</button>
+      </div>
+      <p class="error" id="maker-look-error" role="alert"></p>
       <div class="design-body">
         <div class="design-left">
           <div id="maker-chips" class="spec-chips"></div>

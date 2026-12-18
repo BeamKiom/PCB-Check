@@ -258,10 +258,153 @@ def _led(s):
     return _done(values, {'led_a': amps}, [text, f'LED สี{COLOR_TH[s["color"]]} ตก {vf:g} V, R1 ทน ≥ {w} W'], [e], steps)
 
 
-PICKERS = {'555_astable': _astable, '555_monostable': _monostable, '555_pwm': _pwm,
-           'lm317': _lm317, 'opamp_noninv': _opamp, 'led': _led}
+# ---------- แบบอื่นของแต่ละวงจร (เอกสารออกแบบ 2026-12-18) ----------
+
+FIXED_MIN = 1e3   # ตัวต้านทานคงที่อนุกรมกับตัวปรับค่า: หมุนสุดแล้วกระแสเข้าขา DIS ของ 555 ไม่เกิน ~16 mA ที่ 16 V
 
 
-def pick(spec):
-    """spec ที่ผ่าน check_spec แล้ว"""
-    return PICKERS[spec['circuit']](spec)
+def _spread(x, value):
+    """หา (ต่ำสุด, สูงสุด, R คงที่, RV, C) ที่ปรับได้ราวครึ่งเท่าถึงสองเท่าของ x  value(r, c) เพิ่มตาม r"""
+    best = None
+    for c in CAPS:
+        for pot in POTS:
+            for r in RES:
+                if r < FIXED_MIN:
+                    continue
+                lo, hi = value(r, c), value(r + pot, c)
+                if lo > x / 1.4:
+                    break
+                if hi < x * 1.4:
+                    continue
+                key = abs(math.log(2 * lo / x)) + abs(math.log(hi / (2 * x))) + .05 * abs(math.log(pot / 100e3))
+                if best is None or key < best[0]:
+                    best = key, lo, hi, r, pot, c
+    return best and best[1:]
+
+
+def _cover(name, want, lo, hi, unit):
+    return f'ขอ{name} {show(want, unit)} หมุนปรับได้ {show(lo, unit)} – {show(hi, unit)}'
+
+
+def _astable_alt(s):
+    p = _astable(s)
+    if p:
+        _indicator(p.values, s['supply_v'], 'R4', 'D2')
+    return p
+
+
+def _astable_speed(s):
+    if s['duty'] > .5:   # ปรับ Rb แล้ว duty เปลี่ยนตาม ขอ duty เจาะจงไม่ได้
+        return None
+    ra = 1e3
+    got = _spread(1 / s['freq_hz'], lambda rb, c: (ra + 2 * rb) * c / 1.44)
+    if not got:
+        return None
+    lo, hi, r, pot, c = 1 / got[1], 1 / got[0], *got[2:]
+    values = {'R1': ohms(ra), 'R2': ohms(r), 'RV1': ohms(pot), 'C1': farads(c), 'C2': '10nF'}
+    _indicator(values, s['supply_v'], 'R3', 'D1')
+    steps = [f'f = 1.44 / ((Ra + 2Rb) × C) โดย Ra = {ohms(ra)}, Rb = {ohms(r)} + RV (0–{ohms(pot)}), C = {farads(c)}',
+             f'= {show(lo, "Hz")} ถึง {show(hi, "Hz")}']
+    return _done(values, {'freq_min_hz': lo, 'freq_max_hz': hi}, [_cover('ความถี่', s['freq_hz'], lo, hi, 'Hz')], [0.0], steps)
+
+
+def _monostable_adj(s):
+    got = _spread(s['time_s'], lambda r, c: 1.1 * r * c)
+    if not got:
+        return None
+    lo, hi, r, pot, c = got
+    values = {'R1': ohms(r), 'RV1': ohms(pot), 'C1': farads(c), 'C2': '10nF', 'R2': '10k'}
+    _indicator(values, s['supply_v'], 'R3', 'D1')
+    steps = [f't = 1.1 × R × C โดย R = {ohms(r)} + RV (0–{ohms(pot)}), C = {farads(c)}', f'= {fmt(lo, "s")} ถึง {fmt(hi, "s")}']
+    return _done(values, {'time_min_s': lo, 'time_max_s': hi}, [_cover('เวลา', s['time_s'], lo, hi, 's')], [0.0], steps)
+
+
+def _pwm_strip(s):
+    p = _pwm(s)
+    p.values.pop('D3')   # ไฟ LED ไม่มีแรงดันย้อนแบบมอเตอร์ ไม่ต้องมีไดโอดคร่อมโหลด
+    p.text += f' · ใช้ไฟ LED เส้นรุ่น {s["supply_v"]:g} V ให้ตรงกับไฟเลี้ยง'
+    return p
+
+
+def _lm317_protect(s):
+    p = _lm317(s)
+    p.values.update({'C3': '10µF', 'D1': '1N4007', 'D2': '1N4007'})
+    p.steps.append('D1 กันไฟย้อนจากขาออก D2 = ทางคายประจุของ C3 ตอนขาออกลัดวงจร (ตาม datasheet LM317)')
+    return p
+
+
+LM78 = (5, 6, 8, 9, 12, 15, 18, 24)
+DROP_78 = 2.5          # V ที่ LM78xx ต้องเหลือไว้ (datasheet ทั่วไป 2 V)
+SECONDARY = (6, 9, 12, 15, 18)   # V rms หม้อแปลงที่หาซื้อได้ (24 V ทำให้ไฟเกิน 35 V ตอนไม่มีโหลด)
+
+
+def _fits_78(s):
+    v = s['vout_v']
+    return v in LM78 and s['load_a'] <= 1
+
+
+def _fixed_text(v):
+    return f'ขอแรงดันออก {v:g} V ได้ {v:g} V'
+
+
+def _lm78(s):
+    if not _fits_78(s) or s['vin_v'] > (40 if s['vout_v'] == 24 else 35):
+        return None
+    v = s['vout_v']
+    name = f'LM78{int(v):02d}'
+    return _done({'C1': '330nF', 'C2': '100nF', 'U1': name}, {'vout_v': v},
+                 [_fixed_text(v), *_heat_note(name, (s['vin_v'] - v) * s['load_a'])], [0.0],
+                 [f'Vout = {v:g} V คงที่ตามรุ่น {name}', f'Vin {s["vin_v"]:g} V ≥ Vout + {DROP_78} = {v + DROP_78:g} V'])
+
+
+def _ac78(s):
+    """หม้อแปลง 50 Hz → บริดจ์ → C กรอง → LM78xx  เผื่อไฟบ้านตก 10% และขึ้น 10%"""
+    if not _fits_78(s):
+        return None
+    v, load = s['vout_v'], s['load_a']
+    bulk = next((c for c in (1000e-6, 2200e-6, 4700e-6, 10000e-6) if load / (100 * c) <= 1.5), None)
+    if bulk is None:
+        return None
+    ripple = load / (100 * bulk)
+    low = lambda ac: .9 * ac * math.sqrt(2) - 2 - ripple      # บริดจ์ตก 2 ไดโอด ≈ 2 V
+    ac = next((a for a in SECONDARY if low(a) >= v + DROP_78), None)
+    high = ac and 1.1 * ac * math.sqrt(2)
+    if ac is None or high > 35:
+        return None
+    name = f'LM78{int(v):02d}'
+    rating = next(r for r in (16, 25, 35, 50) if r >= 1.15 * high)
+    nominal = ac * math.sqrt(2) - 2 - ripple / 2
+    return _done({'C1': f'{bulk * 1e6:g}µF', 'C2': '100nF', 'C3': '330nF', 'U1': name, 'BR1': 'KBU6A'},
+                 {'vout_v': v, 'vac': ac, 'vdc_min_v': low(ac), 'vdc_max_v': high},
+                 [_fixed_text(v), f'ใช้หม้อแปลงขาออก {ac} V AC', f'C1 ทนแรงดัน ≥ {rating} V', *_heat_note(name, (nominal - v) * load)], [0.0],
+                 [f'ไฟหลังบริดจ์ต่ำสุด = 0.9 × {ac} × √2 − 2 − {ripple:.2g} = {low(ac):.1f} V ≥ Vout + {DROP_78} = {v + DROP_78:g} V',
+                  f'ระลอก = I / (2 × 50 Hz × C1) = {fmt(load, "A")} / (100 × {bulk * 1e6:g}µF) = {ripple:.2g} V'])
+
+
+def _opamp_buffer(s):
+    if s['gain'] == 1:
+        return None
+    p = _opamp(s)
+    p.steps.append('ชุด B ของ LM358 เป็นบัฟเฟอร์ ขยาย 1 เท่า อัตราขยายรวมจึงเท่าเดิม')
+    return p
+
+
+def _led_triple(s):
+    p = _led(s)
+    for k in (2, 3):
+        p.values.update({f'R{k}': p.values['R1'], f'D{k}': p.values['D1']})
+    p.text += f' · กระแสต่อดวง รวม 3 ดวง {fmt(3 * p.actual["led_a"], "A")}'
+    return p
+
+
+PICKERS = {'555_astable': {'std': _astable, 'alt': _astable_alt, 'speed': _astable_speed},
+           '555_monostable': {'std': _monostable, 'button': _monostable, 'button_adj': _monostable_adj},
+           '555_pwm': {'std': _pwm, 'strip': _pwm_strip},
+           'lm317': {'std': _lm317, 'protect': _lm317_protect, '78xx': _lm78, 'ac78xx': _ac78},
+           'opamp_noninv': {'std': _opamp, 'buffer': _opamp_buffer},
+           'led': {'std': _led, 'triple': _led_triple, 'button': _led}}
+
+
+def pick(spec, variant='std'):
+    """spec ที่ผ่าน check_spec แล้ว คืน None ถ้าแบบนี้ทำตามสเปกไม่ได้"""
+    return PICKERS[spec['circuit']][variant](spec)

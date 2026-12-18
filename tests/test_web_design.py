@@ -57,3 +57,44 @@ def test_failed_recheck_blocks_download(client, monkeypatch):
 def test_page_svg_has_no_inline_style_for_csp(client):
     b = client.post('/api/design/build', json={'spec': {'circuit': 'led'}}).json()
     assert '<style' not in b['svg'] and ' style=' not in b['svg']
+
+
+def build(client, **body):
+    r = client.post('/api/design/build', json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_repeated_requests_rotate_and_say_which_look(client):
+    spec = {'circuit': 'led'}
+    looks = [build(client, spec=spec, turn=n) for n in range(9)]
+    assert len({(b['variant'], b['layout']) for b in looks}) == 9 and all(b['ok'] for b in looks)
+    assert [k for k, _ in looks[0]['variants']] == ['std', 'triple', 'button'] and looks[0]['variant'] == 'std'
+    assert looks[0]['layout'] == 0 and looks[0]['layouts'] == 3
+
+
+def test_pick_a_variant_layout_and_next_one(client):
+    b = build(client, spec={'circuit': 'lm317', 'vout_v': 5}, variant='78xx', layout=2)
+    assert (b['variant'], b['layout']) == ('78xx', 2) and ['U1', 'LM7805'] in b['parts']
+    seen, look = set(), ('std', 0)
+    for _ in range(12):   # กด "ขอแบบอื่น" ไล่ครบทุกหน้าตาก่อนวนกลับ
+        seen.add(look)
+        b = build(client, spec={'circuit': 'lm317', 'vout_v': 5}, after=list(look))
+        look = b['variant'], b['layout']
+    assert len(seen) == 12 and look == ('std', 0)
+
+
+def test_variant_that_no_longer_fits_falls_back(client):
+    b = build(client, spec={'circuit': 'lm317', 'vout_v': 5.5}, variant='78xx', layout=1)
+    assert b['variant'] == 'std' and b['switched'] and b['layout'] == 1
+    assert not build(client, spec={'circuit': 'led'}, variant='triple')['switched']
+
+
+def test_sentence_steers_the_variant(client):
+    assert build(client, spec={'circuit': 'lm317', 'vout_v': 5}, turn=0, text='จ่าย 5V จากหม้อแปลง')['variant'] == 'ac78xx'
+
+
+def test_bad_look_is_422(client):
+    for extra in ({'variant': 'nope'}, {'layout': 3}, {'turn': -1}, {'after': ['nope', 0]}, {'after': ['std', 9]}):
+        assert client.post('/api/design/build', json={'spec': {'circuit': 'led'}, **extra}).status_code == 422
+    assert client.post('/api/design/build', json={'spec': {'circuit': ['x']}, 'turn': 1}).status_code == 422

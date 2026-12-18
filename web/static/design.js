@@ -82,6 +82,7 @@
         input.placeholder = 'เดาให้';
       }
       input.setAttribute('aria-label', label + (unit ? ` (${unit})` : ''));
+      if (guessed.includes(key)) input.dataset.guess = input.value;
       const tag = guessed.includes(key) ? el('span', { className: 'guess', textContent: 'เดาให้' }) : '';
       box.append(el('label', {}, label + ' ', input, unit ? ' ' + unit : '', tag));
     }
@@ -91,15 +92,30 @@
     const spec = { circuit };
     for (const f of CIRCUITS[circuit][1]) {
       const [key, , , k] = f;
-      const raw = $('maker-fields').querySelector(`[name="${key}"]`).value.trim();
-      spec[key] = raw === '' ? null : key === 'color' ? raw : Number(raw) / k;
+      const input = $('maker-fields').querySelector(`[name="${key}"]`);
+      const raw = input.value.trim();
+      // ค่าที่ระบบเดาให้แล้วผู้ใช้ไม่ได้แก้ ให้ระบบเดาใหม่ตามค่าอื่นที่เปลี่ยน
+      spec[key] = raw === '' || raw === input.dataset.guess ? null : key === 'color' ? raw : Number(raw) / k;
     }
     return spec;
   }
 
   /* ---------- ถามและออกแบบ ---------- */
-  async function design(spec) {
-    current = await call('/api/design/build', { spec });
+  // นับว่าขอวงจรชนิดนี้มาแล้วกี่ครั้ง เพื่อให้ครั้งต่อไปได้หน้าตาใหม่ (จำในเครื่องผู้ใช้เท่านั้น)
+  const turns = {};
+  function nextTurn(kind) {
+    const key = 'pcb-turn-' + kind;
+    let n = turns[kind] ?? 0;
+    try { n = Math.max(n, parseInt(localStorage.getItem(key), 10) || 0); } catch { /* เบราว์เซอร์ปิดที่เก็บข้อมูล */ }
+    turns[kind] = (n + 1) % 1000;
+    try { localStorage.setItem(key, turns[kind]); } catch { /* จำเฉพาะหน้านี้ */ }
+    return n;
+  }
+
+  // look = แบบและผังที่ขอ: { turn, text } ให้เซิร์ฟเวอร์เลือก, { variant, layout } เลือกเอง, { after } แบบถัดไป
+  async function design(spec, look) {
+    current = await call('/api/design/build', { spec, ...look });
+    current.asked = spec;   // สเปกก่อนเติมค่าที่เดา ใช้ตอนขอแบบอื่น
     showCircuit(spec.circuit);
     drawFields(current.spec, current.guessed);
     showResult();
@@ -117,7 +133,7 @@
         $('maker-result').hidden = true;
         throw new Error(r.problem + ' แก้ค่าในช่องด้านล่างแล้วกดออกแบบใหม่');
       }
-      await design(r.spec);
+      await design(r.spec, { turn: nextTurn(r.spec.circuit), text: $('maker-text').value });
     });
   });
 
@@ -128,8 +144,26 @@
 
   $('maker-spec').addEventListener('submit', e => {
     e.preventDefault();
-    busy($('maker-again'), 'กำลังออกแบบ…', $('maker-spec-error'), () => design(readFields()));
+    busy($('maker-again'), 'กำลังออกแบบ…', $('maker-spec-error'), () =>
+      design(readFields(), current && current.spec.circuit === circuit ? { variant: current.variant, layout: current.layout } : {}));
   });
+
+  const relook = (button, look) => busy(button, button.textContent, $('maker-look-error'), () => design(current.asked, look));
+  $('look-next').addEventListener('click', e => relook(e.currentTarget, { after: [current.variant, current.layout] }));
+  $('look-layout').addEventListener('click', e =>
+    relook(e.currentTarget, { variant: current.variant, layout: (current.layout + 1) % current.layouts }));
+
+  function showLooks(r) {
+    $('maker-variants').replaceChildren(...r.variants.map(([key, name]) => {
+      const b = el('button', { type: 'button', className: 'chip', textContent: name });
+      b.setAttribute('aria-pressed', key === r.variant);
+      b.addEventListener('click', () => relook(b, { variant: key, layout: r.layout }));
+      return b;
+    }));
+    $('look-layout').title = `ผังที่ ${r.layout + 1} จาก ${r.layouts}`;
+    $('maker-look-error').classList.toggle('note', r.switched);   // แค่แจ้งให้รู้ ไม่ใช่ข้อผิดพลาด
+    $('maker-look-error').textContent = r.switched ? 'แบบเดิมทำตามค่าใหม่นี้ไม่ได้ จึงเปลี่ยนเป็นแบบมาตรฐานให้' : '';
+  }
 
   /* ---------- แสดงผลและเล่นขั้นตอน ---------- */
   function chipsOf(r) {
@@ -142,6 +176,7 @@
 
   function showResult() {
     const r = current;
+    showLooks(r);
     $('maker-chips').replaceChildren(el('span', { className: 'spec-chip circuit' }, r.title), ...chipsOf(r));
     $('maker-calc').replaceChildren(...r.steps.map(s => el('li', {}, s)));
     $('maker-actual').textContent = r.text + (r.warn ? ' (คลาดจากที่ขอเกิน 10%)' : '');

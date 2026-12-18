@@ -35,6 +35,14 @@ def _close(a, b):
     return a is not None and b is not None and abs(a - b) <= MATCH * abs(b)
 
 
+def _verified_value(calc, a, circuit):
+    """ค่าจากตัวคำนวณเดิมตรงกับค่าที่ตัวออกแบบบอกไหม (ค่าเดียวหรือช่วง)"""
+    lo, hi, unit = {'555_astable': ('freq_min_hz', 'freq_max_hz', 'Hz'), '555_monostable': ('time_min_s', 'time_max_s', 's')}[circuit]
+    if lo in a:
+        return fmt(a[lo], unit) in calc.text and fmt(a[hi], unit) in calc.text
+    return _close(calc.value, a[{'Hz': 'freq_hz', 's': 'time_s'}[unit]])
+
+
 def verify(t, picked, spec):
     """ส่งวงจรที่ออกแบบเข้าตัวคำนวณเดิม ค่าต้องตรงกับที่ตัวออกแบบบอก และต้องไม่มีข้อแนะนำการต่อวงจร"""
     circuits, parts = _tables()
@@ -46,16 +54,19 @@ def verify(t, picked, spec):
     if not found or not found.calc:
         return Verified(False, 'ตัวคำนวณเดิมอ่านวงจรนี้ไม่ออก' + (f': {found.note}' if found and found.note else ''), advice)
     calc, a, c = found.calc, picked.actual, t.circuit
-    if c in ('555_astable', '555_pwm'):
+    if c == '555_pwm':
         ok = _close(calc.value, a['freq_hz'])
-    elif c == '555_monostable':
-        ok = _close(calc.value, a['time_s'])
+    elif c in ('555_astable', '555_monostable'):
+        ok = _verified_value(calc, a, c)
     elif c == 'lm317':
         ok = _close(calc.value, a['vout_v']) if 'vout_v' in a else \
             fmt(a['vout_min_v'], 'V') in calc.text and fmt(a['vout_max_v'], 'V') in calc.text
     elif c == 'opamp_noninv':
-        ok = ('บัฟเฟอร์' in calc.text) if a.get('gain') == 1 else _close(calc.value, a['gain']) if 'gain' in a else \
-            _gain(a['gain_min'], a['gain_max']) in calc.text
+        two = ('U1', '7') in t.nets.get('OUT2', [])   # มีบัฟเฟอร์ชุด B: ตัวคำนวณบอกสองชุด ไม่มีค่าเดียว
+        lo, hi = (a['gain'], a['gain']) if 'gain' in a else (a['gain_min'], a['gain_max'])
+        ok = ('บัฟเฟอร์' in calc.text) if a.get('gain') == 1 else \
+            (_gain(lo, hi) in calc.text and 'ชุด B: บัฟเฟอร์' in calc.text) if two else \
+            _close(calc.value, lo) if lo == hi else _gain(lo, hi) in calc.text
     else:
         ok = _close(calc.value, (spec['supply_v'] - CHECKER_VF) / parse_value(picked.values['R1'], 'ohm'))
     text = ('✅ ตัวคำนวณเดิมได้ค่าตรงกัน: ' if ok else '⚠ ตัวคำนวณเดิมได้ค่าไม่ตรง: ') + calc.text
@@ -71,6 +82,8 @@ class Design:
     verified: Verified
     svg: str
     steps: list         # บรรทัดคำนวณที่เล่นตอนออกแบบ
+    variant: str = 'std'
+    layout: int = 0
 
 
 def _model_spec(text):
@@ -97,18 +110,25 @@ def parse(text):
     return (spec, 'model') if spec is not None else (parse_rules(text), 'rules')
 
 
-def build(spec):
-    """สเปก → Design หรือข้อความไทยบอกเหตุผลที่ออกแบบไม่ได้"""
+def build(spec, variant='std', layout=0):
+    """สเปก + แบบ + ผัง → Design หรือข้อความไทยบอกเหตุผลที่ออกแบบไม่ได้"""
     from .spec import check_spec
     from .svg import render_svg
     from .templates import template
     from .values import pick
+    from .variants import VARIANTS
     checked = check_spec(spec)
     if checked.problem:
         return checked.problem
     s = checked.spec
-    picked = pick(s)
+    if variant not in VARIANTS[s['circuit']]:
+        return 'ไม่รู้จักแบบนี้ของวงจรที่ขอ'
+    picked, guessed = pick(s, variant), checked.guessed
+    if picked is None:
+        return f'แบบ "{VARIANTS[s["circuit"]][variant][0]}" ทำตามค่าที่ขอไม่ได้ เลือกแบบอื่น'
+    if variant == 'ac78xx':   # ไฟเข้าเป็น AC จากหม้อแปลง ช่องไฟเข้า DC จึงไม่ใช้
+        s, guessed = {**s, 'vin_v': None}, [k for k in guessed if k != 'vin_v']
     if picked.error is not None and abs(picked.error) > MAX_ERROR:
         return f'แม่แบบนี้ทำได้ใกล้สุด: {picked.text} คลาดเกิน {MAX_ERROR:.0%} จึงไม่ออกแบบให้'
-    t = template(s['circuit'], picked, s)
-    return Design(s, checked.guessed, picked, t, verify(t, picked, s), render_svg(t, style=False), list(picked.steps))
+    t = template(s['circuit'], picked, s, variant, layout)
+    return Design(s, guessed, picked, t, verify(t, picked, s), render_svg(t, style=False), list(picked.steps), variant, layout)

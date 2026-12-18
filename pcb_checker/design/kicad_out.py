@@ -9,9 +9,6 @@ from .symbols import load
 from .templates import junctions, segments
 
 VERSION = '20250114'
-TITLES_EN = {'555_astable': '555 astable oscillator', '555_monostable': '555 monostable timer',
-             '555_pwm': '555 PWM motor speed control', 'lm317': 'LM317 adjustable supply',
-             'opamp_noninv': 'LM358 non-inverting amplifier', 'led': 'LED with series resistor'}
 
 
 def _id():
@@ -43,18 +40,23 @@ def _text_spots(p):
         return (x, y), ((x, y - 3.81) if up else (x, y + 3.81)), None
     if p.lib_id in ('Timer:NE555P',):
         return (x - 7.62, y - 11.43), (x - 7.62, y + 11.43), 'left'
-    if p.lib_id in ('Regulator_Linear:LM317_TO-220',):
+    if p.lib_id.startswith('Regulator_Linear:'):
         return (x, y - 6.35), (x, y - 3.81), None
     if p.lib_id == 'Amplifier_Operational:LM358':
-        return ((x + 2.54, y - 5.08), (x + 2.54, y - 3.3), 'left') if p.unit == 1 else ((x - 3.81, y - 1.27), (x - 3.81, y + 1.27), 'right')
+        return ((x + 2.54, y - 5.08), (x + 2.54, y - 3.3), 'left') if p.unit in (1, 2) else ((x - 3.81, y - 1.27), (x - 3.81, y + 1.27), 'right')
     if p.lib_id.startswith('Connector:'):
         side = 2.54 if p.mirror == 'y' else -2.54
         return (x - side, y - 2.54), (x - side, y + 5.08), None
     if p.lib_id == 'Device:R_Potentiometer' and p.rot in (90, 270):   # แกนกลางอยู่ด้านบน: ข้อความไว้ด้านล่าง
         return (x, y + 3.3), (x, y + 5.1), None
+    if p.lib_id.startswith('Switch:'):   # ก้านปุ่มยื่นออกด้านเดียว ข้อความด้านนั้นต้องถอยออก
+        down = p.rot == 180
+        return (x, y - (2.5 if down else 4.6)), (x, y + (4.6 if down else 2.5)), None
+    if p.lib_id.startswith('Diode_Bridge:'):
+        return (x + 5.08, y - 5.08), (x + 5.08, y - 3.3), 'left'
     if p.lib_id.startswith('Transistor_'):
         return (x + 5.08, y - 1.27), (x + 5.08, y + 1.27), 'left'
-    sideways = p.lib_id.startswith(('Diode:', 'Device:LED'))   # สัญลักษณ์ที่วางแนวนอนเมื่อไม่หมุน
+    sideways = p.lib_id.startswith(('Diode:', 'Device:LED', 'Switch:'))   # สัญลักษณ์ที่วางแนวนอนเมื่อไม่หมุน
     if (p.rot in (90, 270)) != sideways:   # วางแนวนอน: ข้อความบน/ล่าง
         return (x, y - 3.3), (x, y + 3.3), None
     if p.rot or p.mirror:   # ตั้งตรงแต่หมุนอยู่: ข้อความกึ่งกลาง ห่างจากตัวให้พอ
@@ -93,7 +95,7 @@ def write_sch(t, title, stem='design'):
     sheet = _id()
     used = list(dict.fromkeys(p.lib_id for p in t.parts))
     body = [f'(version {VERSION})', '(generator "pcb_checker")', '(generator_version "9.0")', f'(uuid {q(sheet)})',
-            '(paper "A4")', f'(title_block (title {q(TITLES_EN.get(t.circuit, title))}) (comment 1 "Auto-designed from a sentence; values re-checked by the web calculator"))',
+            '(paper "A4")', f'(title_block (title {q(t.title_en or title)}) (comment 1 "Auto-designed from a sentence; values re-checked by the web calculator"))',
             '(lib_symbols ' + ' '.join(syms[u].text for u in used) + ')']
     for p in junctions(t):
         body.append(f'(junction (at {p[0]:g} {p[1]:g}) (diameter 0) (color 0 0 0 0) (uuid {q(_id())}))')

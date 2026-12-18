@@ -19,10 +19,12 @@ FOOTPRINTS = {
     'Transistor_FET:IRF740': 'Package_TO_SOT_THT:TO-220-3_Vertical',
     'Diode:1N4148': 'Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal',
     'Diode:1N5822': 'Diode_THT:D_DO-201AD_P15.24mm_Horizontal',
+    'Diode:1N4007': 'Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal',
+    'Diode_Bridge:KBU6A': 'Diode_THT:Diode_Bridge_Vishay_KBU',
+    'Regulator_Linear:LM78xx_TO-220': 'Package_TO_SOT_THT:TO-220-3_Vertical',
+    'Switch:SW_Push': 'Button_Switch_THT:SW_PUSH_6mm',
     'Connector:Screw_Terminal_01x02': 'TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal',
 }
-TITLES = {'555_astable': 'วงจรกำเนิดความถี่ 555', '555_monostable': 'วงจรตั้งเวลา 555', '555_pwm': 'วงจร PWM ปรับความเร็วมอเตอร์',
-          'lm317': 'ภาคจ่ายไฟปรับได้ LM317', 'opamp_noninv': 'วงจรขยายแบบไม่กลับเฟส LM358', 'led': 'ไฟ LED'}
 
 
 @dataclass
@@ -36,6 +38,7 @@ class Part:
     unit: int = 1
     mirror: str | None = None   # 'y' = กลับซ้ายขวา
     text_left: bool = False     # วางชื่อ/ค่าไว้ซ้ายของอุปกรณ์ (ด้านขวามีสายผ่าน)
+    block: str = 'core'         # ก้อนที่อยู่ ใช้ตอนจัดผัง
 
 
 @dataclass
@@ -43,6 +46,7 @@ class Label:
     text: str
     at: tuple
     rot: int = 0         # 0 = ข้อความไปทางขวา, 180 = ไปทางซ้าย
+    block: str = 'core'
 
 
 @dataclass
@@ -53,6 +57,8 @@ class Template:
     wires: list          # [[(x, y) mm, ...]] เรียงตามลำดับที่เล่นตอนวาด
     labels: list = field(default_factory=list)
     title: str = ''
+    title_en: str = ''
+    wire_blocks: list = field(default_factory=list)   # ก้อนของสายแต่ละเส้น คู่กับ wires
 
 
 def mm(p):
@@ -60,15 +66,16 @@ def mm(p):
 
 
 class _B:
-    def __init__(self, circuit, supply_net):
-        self.parts, self.wires, self.labels = [], [], []
+    def __init__(self, circuit, supply_net, split=False):
+        self.parts, self.wires, self.labels, self.wire_blocks = [], [], [], []
+        self.split, self.block = split, 'core'   # split = แยกก้อน ต่อกันด้วยป้ายแทนสาย
         self.syms = load()
         self.supply = supply_net
         self.circuit = circuit
         self.pwr = 0
 
     def part(self, ref, lib_id, value, at, rot=0, unit=1, mirror=None, text_left=False):
-        self.parts.append(Part(ref, lib_id, value, FOOTPRINTS.get(lib_id, ''), mm(at), rot, unit, mirror, text_left))
+        self.parts.append(Part(ref, lib_id, value, FOOTPRINTS.get(lib_id, ''), mm(at), rot, unit, mirror, text_left, self.block))
 
     def pin(self, ref, number):
         sym_parts = [p for p in self.parts if p.ref == ref]
@@ -79,6 +86,25 @@ class _B:
 
     def wire(self, *points):
         self.wires.append([self.pin(*p) if isinstance(p[0], str) else mm(p) for p in points])
+        self.wire_blocks.append(self.block)
+
+    def link(self, name, a, b, via=()):
+        """ต่อข้ามก้อน a = (ก้อน, จุด, ทิศของป้าย 1 ขวา/-1 ซ้าย) ผังเดิมลากสายตรง ผังแยกก้อนใช้ป้าย
+        (เส้นไฟเลี้ยงใช้สัญลักษณ์ไฟแทนป้าย)"""
+        now = self.block
+        if not self.split:
+            self.wire(a[1], *via, b[1])
+            return
+        for block, at, side in (a, b):
+            self.block = block
+            x, y = self.pin(*at) if isinstance(at[0], str) else mm(at)
+            end = round(x / G + 2 * side, 4), round(y / G, 4)
+            self.wire(at, end)
+            if name.startswith('+'):
+                self.vcc(end)
+            else:
+                self.label(name, end, 0 if side > 0 else 180)
+        self.block = now
 
     def vcc(self, at):
         self.pwr += 1
@@ -89,19 +115,21 @@ class _B:
         self.part(f'#PWR{self.pwr:02d}', 'power:GNDREF', 'GND', at)
 
     def label(self, text, at, rot=0):
-        self.labels.append(Label(text, mm(at), rot))
+        self.labels.append(Label(text, mm(at), rot, self.block))
 
     def power_in(self, at=(20, 24)):
         """J1 ขั้วต่อไฟเข้า (ขา 1 ไฟบวก, ขา 2 GND) ที่มุมบนซ้าย"""
         x, y = at
+        self.block = 'in'
         self.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', at, mirror='y')
         self.wire(('J1', '1'), (x + 4, y))
         self.vcc((x + 4, y))
         self.wire(('J1', '2'), (x + 4, y + 1), (x + 4, y + 3))
         self.gnd((x + 4, y + 3))
+        self.block = 'core'
 
-    def done(self, nets, title):
-        return Template(self.circuit, self.parts, nets, self.wires, self.labels, title)
+    def done(self, nets):
+        return Template(self.circuit, self.parts, nets, self.wires, self.labels, wire_blocks=self.wire_blocks)
 
 
 def _v(volts):
@@ -123,11 +151,12 @@ def _555_core(b, values):
     b.gnd((40, 38))
 
 
-def _led_out(b, values, at=(56, 30)):
-    """ไฟแสดงสถานะที่ขาออก: ป้าย OUT → R3 → D1 → GND"""
+def _led_out(b, values, at=(56, 30), alternate=False):
+    """ไฟแสดงสถานะที่ขาออก: ป้าย OUT → R3 → D1 → GND  alternate: ไฟเลี้ยง → R4 → D2 → OUT ติดตอนขาออกต่ำ"""
     x, y = at
     b.wire(('U1', '3'), (47, 30))
     b.label('OUT', (47, 30))
+    b.block = 'out'
     b.label('OUT', (x - 2, y), 180)
     b.part('R3', 'Device:R_US', values['R3'], (x + 1.5, y), rot=90)
     b.wire((x - 2, y), ('R3', '1'))
@@ -135,64 +164,108 @@ def _led_out(b, values, at=(56, 30)):
     b.wire(('R3', '2'), (x + 4, y), ('D1', '2'))
     b.wire(('D1', '1'), (x + 4, y + 6))
     b.gnd((x + 4, y + 6))
+    nets = {'OUT': [('U1', '3'), ('R3', '1')], 'LED': [('R3', '2'), ('D1', '2')]}
+    if alternate:
+        b.part('R4', 'Device:R_US', values['R4'], (x - 1, y - 9.5))
+        b.part('D2', 'Device:LED', values['D2'], (x - 1, y - 5), rot=90)
+        b.wire((x - 1, y - 12), ('R4', '1'))
+        b.vcc((x - 1, y - 12))
+        b.wire(('R4', '2'), ('D2', '2'))
+        b.wire(('D2', '1'), (x - 1, y))
+        nets['OUT'].append(('D2', '1'))
+        nets['LED2'] = [('R4', '2'), ('D2', '2')]
+    b.block = 'core'
+    return nets
 
 
-def _astable(b, values, spec):
+def _astable(b, values, spec, variant):
     _555_core(b, values)
     b.part('R1', 'Device:R_US', values['R1'], (50, 26.5))
     b.wire(('R1', '1'), (50, 24), (40, 24))
     b.part('R2', 'Device:R_US', values['R2'], (50, 33.5))
     b.wire(('U1', '7'), ('R2', '1'))
     b.wire(('R1', '2'), ('R2', '1'))
-    b.part('C1', 'Device:C', values['C1'], (50, 39.5))
-    b.wire(('R2', '2'), ('C1', '1'))
-    b.wire(('C1', '2'), (50, 42))
-    b.gnd((50, 42))
-    b.wire(('U1', '6'), (47, 34), (47, 36), (50, 36))
+    speed = variant == 'speed'
+    low = 39.5 if speed else 36                    # ระดับของเส้น THR ที่คอลัมน์ R–C
+    thr = [('U1', '6'), ('U1', '2'), ('C1', '1')]
+    more = {}
+    if speed:   # Rb = R2 + RV1 แกนกลางต่อปลายล่าง
+        b.part('RV1', 'Device:R_Potentiometer', values['RV1'], (50, 37.5), mirror='y')
+        b.wire(('R2', '2'), ('RV1', '1'))
+        more['N1'] = [('R2', '2'), ('RV1', '1')]
+        thr += [('RV1', '3'), ('RV1', '2')]
+    else:
+        thr.append(('R2', '2'))
+    b.part('C1', 'Device:C', values['C1'], (50, low + 3.5))
+    b.wire(('RV1', '3') if speed else ('R2', '2'), ('C1', '1'))
+    b.wire(('C1', '2'), (50, low + 6))
+    b.gnd((50, low + 6))
+    b.wire(('U1', '6'), (47, 34), (47, low), (50, low))
+    if speed:
+        b.wire(('RV1', '2'), (47, 37.5))
     b.label('THR', (47, 36), 180)
     b.wire(('U1', '2'), (31, 30))
     b.label('THR', (31, 30), 180)
-    _led_out(b, values)
+    alt = variant == 'alt'
+    out = _led_out(b, values, (60, 34) if alt else (56, 30), alt)
     v = _v(spec['supply_v'])
-    return b.done({v: [('J1', '1'), ('U1', '8'), ('U1', '4'), ('R1', '1')],
+    return b.done({v: [('J1', '1'), ('U1', '8'), ('U1', '4'), ('R1', '1'), *([('R4', '1')] if alt else [])],
                    'GND': [('J1', '2'), ('U1', '1'), ('C2', '2'), ('C1', '2'), ('D1', '1')],
                    'DIS': [('U1', '7'), ('R1', '2'), ('R2', '1')],
-                   'THR': [('U1', '6'), ('U1', '2'), ('R2', '2'), ('C1', '1')],
-                   'CV': [('U1', '5'), ('C2', '1')], 'OUT': [('U1', '3'), ('R3', '1')],
-                   'LED': [('R3', '2'), ('D1', '2')]}, TITLES['555_astable'])
+                   'THR': thr, 'CV': [('U1', '5'), ('C2', '1')], **more, **out})
 
 
-def _monostable(b, values, spec):
+def _monostable(b, values, spec, variant):
     _555_core(b, values)
-    b.part('R1', 'Device:R_US', values['R1'], (50, 26.5))
-    b.wire(('R1', '1'), (50, 24), (40, 24))
-    b.part('C1', 'Device:C', values['C1'], (50, 39.5))
-    b.wire(('R1', '2'), ('C1', '1'))
-    b.wire(('U1', '7'), (50, 32))
-    b.wire(('U1', '6'), (50, 34))
-    b.wire(('C1', '2'), (50, 42))
-    b.gnd((50, 42))
-    # ขาเริ่ม (TRIG) ดึงขึ้นด้วย R2 รับสัญญาณจาก J2 (กดต่อลงกราวด์เพื่อเริ่มนับ)
-    b.part('R2', 'Device:R_US', values['R2'], (31, 27.5))
+    adjust, button = variant == 'button_adj', variant != 'std'
+    col = 53 if adjust else 50
+    b.part('R1', 'Device:R_US', values['R1'], (col, 26.5))
+    b.wire(('R1', '1'), (col, 24), (40, 24))
+    b.part('C1', 'Device:C', values['C1'], (col, 39.5))
+    thr, more = [('U1', '7'), ('U1', '6'), ('C1', '1')], {}
+    if adjust:   # R = R1 + RV1 แกนกลางต่อปลายล่าง
+        b.part('RV1', 'Device:R_Potentiometer', values['RV1'], (col, 30), mirror='y')
+        b.wire(('R1', '2'), ('RV1', '1'))
+        b.wire(('RV1', '3'), ('C1', '1'))
+        b.wire(('RV1', '2'), (col - 2, 30), (col - 2, 32))
+        more['N1'] = [('R1', '2'), ('RV1', '1')]
+        thr += [('RV1', '3'), ('RV1', '2')]
+    else:
+        b.wire(('R1', '2'), ('C1', '1'))
+        thr.append(('R1', '2'))
+    b.wire(('U1', '7'), (col, 32))
+    b.wire(('U1', '6'), (col, 34))
+    b.wire(('C1', '2'), (col, 42))
+    b.gnd((col, 42))
+    # ขาเริ่ม (TRIG) ดึงขึ้นด้วย R2 เริ่มนับเมื่อต่อลงกราวด์: จากปุ่ม SW1 หรือสัญญาณที่ J2
+    b.part('R2', 'Device:R_US', values['R2'], (31, 27.5), text_left=True)
     b.wire(('R2', '1'), (31, 24.5))
     b.vcc((31, 24.5))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'TRIG_IN', (22, 30), mirror='y')
     b.wire(('U1', '2'), (31, 30))
     b.wire(('R2', '2'), (31, 30))
-    b.wire(('J2', '1'), (31, 30))
-    b.wire(('J2', '2'), (26, 31), (26, 33))
-    b.gnd((26, 33))
-    _led_out(b, values)
+    b.block = 'trig'
+    if button:
+        b.part('SW1', 'Switch:SW_Push', 'START', (27, 31))
+        b.wire(('SW1', '1'), (25, 33))
+        b.gnd((25, 33))
+        b.link('TRIG', ('trig', ('SW1', '2'), 1), ('core', (31, 30), -1), via=((30, 31), (30, 30)))
+        start, ground = ('SW1', '2'), ('SW1', '1')
+    else:
+        b.part('J2', 'Connector:Screw_Terminal_01x02', 'TRIG_IN', (22, 30), mirror='y')
+        b.link('TRIG', ('trig', ('J2', '1'), 1), ('core', (31, 30), -1))
+        b.wire(('J2', '2'), (26, 31), (26, 33))
+        b.gnd((26, 33))
+        start, ground = ('J2', '1'), ('J2', '2')
+    b.block = 'core'
+    out = _led_out(b, values, (62 if adjust else 56, 30))
     v = _v(spec['supply_v'])
     return b.done({v: [('J1', '1'), ('U1', '8'), ('U1', '4'), ('R1', '1'), ('R2', '1')],
-                   'GND': [('J1', '2'), ('J2', '2'), ('U1', '1'), ('C2', '2'), ('C1', '2'), ('D1', '1')],
-                   'THR': [('U1', '7'), ('U1', '6'), ('R1', '2'), ('C1', '1')],
-                   'TRIG': [('U1', '2'), ('R2', '2'), ('J2', '1')],
-                   'CV': [('U1', '5'), ('C2', '1')], 'OUT': [('U1', '3'), ('R3', '1')],
-                   'LED': [('R3', '2'), ('D1', '2')]}, TITLES['555_monostable'])
+                   'GND': [('J1', '2'), ground, ('U1', '1'), ('C2', '2'), ('C1', '2'), ('D1', '1')],
+                   'THR': thr, 'TRIG': [('U1', '2'), ('R2', '2'), start],
+                   'CV': [('U1', '5'), ('C2', '1')], **more, **out})
 
 
-def _pwm(b, values, spec):
+def _pwm(b, values, spec, variant):
     _555_core(b, values)
     b.part('R1', 'Device:R_US', values['R1'], (50, 26.5))
     b.wire(('R1', '1'), (50, 24), (40, 24))
@@ -218,6 +291,7 @@ def _pwm(b, values, spec):
     # ขาออกขับเกต MOSFET มอเตอร์ต่อระหว่างไฟเลี้ยงกับเดรน ไดโอด D3 คร่อมมอเตอร์
     b.wire(('U1', '3'), (47, 30))
     b.label('OUT', (47, 30))
+    b.block = 'out'
     b.label('OUT', (70, 40), 180)
     b.part('R2', 'Device:R_US', values['R2'], (72.5, 40), rot=90)
     b.wire((70, 40), ('R2', '1'))
@@ -229,53 +303,84 @@ def _pwm(b, values, spec):
     b.gnd((76, 45))
     b.wire(('Q1', '3'), (81, 45))
     b.gnd((81, 45))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'MOTOR', (86, 32))
+    motor = variant == 'std'
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'MOTOR' if motor else 'LED_STRIP', (86, 32))
     b.wire(('Q1', '2'), (81, 33), ('J2', '2'))
-    b.part('D3', 'Diode:1N5822', values['D3'], (79, 31.5), rot=270, text_left=True)
-    b.wire(('D3', '2'), (81, 33))
-    b.wire(('D3', '1'), (79, 28))
-    b.vcc((79, 28))
-    b.wire(('J2', '1'), (82, 32), (82, 29), (79, 29))
+    if motor:
+        b.part('D3', 'Diode:1N5822', values['D3'], (79, 31.5), rot=270, text_left=True)
+        b.wire(('D3', '2'), (81, 33))
+        b.wire(('D3', '1'), (79, 28))
+        b.vcc((79, 28))
+        b.wire(('J2', '1'), (82, 32), (82, 29), (79, 29))
+    else:
+        b.wire(('J2', '1'), (82, 32), (82, 29))
+        b.vcc((82, 29))
+    b.block = 'core'
+    clamp = lambda n: [('D3', n)] if motor else []
     v = _v(spec['supply_v'])
-    return b.done({v: [('J1', '1'), ('U1', '8'), ('U1', '4'), ('R1', '1'), ('D3', '1'), ('J2', '1')],
+    return b.done({v: [('J1', '1'), ('U1', '8'), ('U1', '4'), ('R1', '1'), *clamp('1'), ('J2', '1')],
                    'GND': [('J1', '2'), ('U1', '1'), ('C2', '2'), ('C1', '2'), ('R3', '2'), ('Q1', '3')],
                    'DIS': [('U1', '7'), ('R1', '2'), ('D2', '1'), ('D1', '2')],
                    'N1': [('D1', '1'), ('RV1', '3')], 'N2': [('D2', '2'), ('RV1', '1')],
                    'THR': [('U1', '6'), ('U1', '2'), ('RV1', '2'), ('C1', '1')],
                    'CV': [('U1', '5'), ('C2', '1')], 'OUT': [('U1', '3'), ('R2', '1')],
                    'GATE': [('R2', '2'), ('Q1', '1'), ('R3', '1')],
-                   'DRAIN': [('Q1', '2'), ('D3', '2'), ('J2', '2')]}, TITLES['555_pwm'])
+                   'DRAIN': [('Q1', '2'), *clamp('2'), ('J2', '2')]})
 
 
-def _lm317(b, values, spec):
+def _lm317(b, values, spec, variant):
     vin = _v(spec['vin_v'])
+    protect = variant == 'protect'
+    ox = 58 if protect else 54                     # คอลัมน์ของ C2
+    b.block = 'in'
     b.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', (20, 30), mirror='y')
+    b.block = 'core'
     b.part('U1', 'Regulator_Linear:LM317_TO-220', 'LM317', (40, 30))
     b.part('C1', 'Device:C', values['C1'], (30, 32.5))
-    b.wire(('J1', '1'), (30, 30))
+    b.link(vin, ('in', ('J1', '1'), 1), ('core', (30, 30), -1))
     b.wire((30, 30), ('U1', '3'))
     b.wire((30, 30), ('C1', '1'))
     b.wire(('C1', '2'), (30, 35))
     b.gnd((30, 35))
+    b.block = 'in'
     b.wire(('J1', '2'), (24, 31), (24, 35))
     b.gnd((24, 35))
+    b.block = 'core'
     b.part('R1', 'Device:R_US', values['R1'], (48, 31.5))
-    b.part('C2', 'Device:C', values['C2'], (54, 32.5))
-    b.part('J2', 'Connector:Screw_Terminal_01x02', 'PWR_OUT', (62, 30))
+    b.part('C2', 'Device:C', values['C2'], (ox, 32.5))
+    b.block = 'out'
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'PWR_OUT', (ox + 8, 30))
+    b.block = 'core'
     b.wire(('U1', '2'), ('R1', '1'))
-    b.wire(('R1', '1'), (54, 30))
-    b.wire((54, 30), ('J2', '1'))
-    b.wire((54, 30), ('C2', '1'))
-    b.wire(('C2', '2'), (54, 35))
-    b.gnd((54, 35))
-    b.wire(('J2', '2'), (58, 31), (58, 34))
-    b.gnd((58, 34))
+    b.wire(('R1', '1'), (ox, 30))
+    b.link('VOUT', ('core', (ox, 30), 1), ('out', ('J2', '1'), -1))
+    b.wire((ox, 30), ('C2', '1'))
+    b.wire(('C2', '2'), (ox, 35))
+    b.gnd((ox, 35))
+    b.block = 'out'
+    b.wire(('J2', '2'), (ox + 4, 31), (ox + 4, 34))
+    b.gnd((ox + 4, 34))
+    b.block = 'core'
     b.wire(('U1', '1'), (44, 33))
     b.wire((44, 33), ('R1', '2'))
     nets = {vin: [('J1', '1'), ('C1', '1'), ('U1', '3')],
             'GND': [('J1', '2'), ('C1', '2'), ('C2', '2'), ('J2', '2')],
             'VOUT': [('U1', '2'), ('R1', '1'), ('C2', '1'), ('J2', '1')],
             'ADJ': [('U1', '1'), ('R1', '2')]}
+    if protect:   # D1: OUT → IN, D2: ADJ → OUT, C3 กรองที่ขา ADJ
+        b.part('D1', 'Diode:1N4007', values['D1'], (40, 25))
+        b.wire(('D1', '1'), (35, 25), (35, 30))
+        b.wire(('D1', '2'), (45, 25), (45, 30))
+        b.part('D2', 'Diode:1N4007', values['D2'], (52, 31.5), rot=270)
+        b.wire(('R1', '2'), ('D2', '2'))
+        b.part('C3', 'Device:C_Polarized', values['C3'], (52, 35.5))
+        b.wire(('D2', '2'), ('C3', '1'))
+        b.wire(('C3', '2'), (52, 38))
+        b.gnd((52, 38))
+        nets[vin].append(('D1', '1'))
+        nets['VOUT'] += [('D1', '2'), ('D2', '1')]
+        nets['ADJ'] += [('D2', '2'), ('C3', '1')]
+        nets['GND'].append(('C3', '2'))
     top = 33          # ปลายล่างของเส้น ADJ ที่ x = 44
     if 'R2' in values:
         b.part('R2', 'Device:R_US', values['R2'], (44, top + 2.5))
@@ -297,13 +402,68 @@ def _lm317(b, values, spec):
         b.wire(('R2', '2'), (44, top + 1))
         b.gnd((44, top + 1))
         nets['GND'].append(('R2', '2'))
-    return b.done(nets, TITLES['lm317'])
+    return b.done(nets)
 
 
-def _opamp(b, values, spec):
+def _lm78(b, values, spec, variant):
+    """LM78xx: รับไฟ DC จาก J1 หรือ (ac78xx) ไฟ AC จากหม้อแปลงผ่านบริดจ์กับ C กรอง"""
+    ac = variant == 'ac78xx'
+    y = 32 if ac else 30
+    raw = 'VRAW' if ac else _v(spec['vin_v'])
+    small = 'C3' if ac else 'C1'                   # C ตัวเล็กชิดขาเข้า IC
+    b.block = 'in'
+    nets = {raw: [('U1', '1'), (small, '1')], 'GND': [('U1', '2'), (small, '2'), ('C2', '2'), ('J2', '2')],
+            'VOUT': [('U1', '3'), ('C2', '1'), ('J2', '1')]}
+    if ac:
+        b.part('J1', 'Connector:Screw_Terminal_01x02', 'AC_IN', (14, 31), mirror='y')
+        b.part('BR1', 'Diode_Bridge:KBU6A', values['BR1'], (24, 32))
+        b.wire(('J1', '1'), (18, 31), (18, 28), (24, 28), ('BR1', '3'))
+        b.wire(('J1', '2'), (17, 32), (17, 38), (24, 38), ('BR1', '2'))
+        b.wire(('BR1', '4'), (20, 32), (20, 34))
+        b.gnd((20, 34))
+        b.part('C1', 'Device:C_Polarized', values['C1'], (31, 33.5))
+        b.wire(('BR1', '1'), ('C1', '1'))
+        b.wire(('C1', '2'), (31, 36))
+        b.gnd((31, 36))
+        start = ('C1', '1')
+        nets.update({'AC1': [('J1', '1'), ('BR1', '3')], 'AC2': [('J1', '2'), ('BR1', '2')]})
+        nets[raw] += [('BR1', '1'), ('C1', '1')]
+        nets['GND'] += [('BR1', '4'), ('C1', '2')]
+    else:
+        b.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', (24, 30), mirror='y')
+        b.wire(('J1', '2'), (28, 31), (28, 35))
+        b.gnd((28, 35))
+        start = ('J1', '1')
+        nets[raw].append(('J1', '1'))
+        nets['GND'].append(('J1', '2'))
+    b.block = 'core'
+    b.part('U1', 'Regulator_Linear:LM78xx_TO-220', values['U1'], (45, y))
+    b.part(small, 'Device:C', values[small], (37, y + 2.5))
+    b.link(raw, ('in', start, 1), ('core', (37, y), -1))
+    b.wire((37, y), ('U1', '1'))
+    b.wire((37, y), (small, '1'))
+    b.wire((small, '2'), (37, y + 5))
+    b.gnd((37, y + 5))
+    b.wire(('U1', '2'), (45, y + 5))
+    b.gnd((45, y + 5))
+    b.part('C2', 'Device:C', values['C2'], (52, y + 2.5))
+    b.wire(('U1', '3'), (52, y))
+    b.wire((52, y), ('C2', '1'))
+    b.wire(('C2', '2'), (52, y + 5))
+    b.gnd((52, y + 5))
+    b.block = 'out'
+    b.part('J2', 'Connector:Screw_Terminal_01x02', 'PWR_OUT', (61, y))
+    b.link('VOUT', ('core', (52, y), 1), ('out', ('J2', '1'), -1))
+    b.wire(('J2', '2'), (57, y + 1), (57, y + 4))
+    b.gnd((57, y + 4))
+    return b.done(nets)
+
+
+def _opamp(b, values, spec, variant):
     v = _v(spec['supply_v'])
     b.power_in()
     b.part('U1', 'Amplifier_Operational:LM358', 'LM358', (45, 30), unit=1)
+    b.block = 'sup'
     b.part('U1', 'Amplifier_Operational:LM358', 'LM358', (30, 42), unit=3)
     b.wire(('U1', '8'), (29, 37))
     b.vcc((29, 37))
@@ -313,22 +473,40 @@ def _opamp(b, values, spec):
     b.wire(('C1', '1'), (37, 38), (29, 38))
     b.wire(('C1', '2'), (37, 45))
     b.gnd((37, 45))
+    b.block = 'sig'
     b.part('J2', 'Connector:Screw_Terminal_01x02', 'SIG_IN', (28, 29), mirror='y')
-    b.wire(('J2', '1'), ('U1', '3'))
+    b.link('IN', ('sig', ('J2', '1'), 1), ('core', ('U1', '3'), -1))
     b.wire(('J2', '2'), (32, 30), (32, 32))
     b.gnd((32, 32))
-    b.part('J3', 'Connector:Screw_Terminal_01x02', 'SIG_OUT', (60, 30))
+    buffered = variant == 'buffer'
+    b.block = 'out'
+    b.part('J3', 'Connector:Screw_Terminal_01x02', 'SIG_OUT', (76, 31) if buffered else (60, 30))
+    x, y = (73, 32) if buffered else (57, 31)
+    b.block = 'core'
     b.wire(('U1', '1'), (52, 30))
-    b.wire((52, 30), ('J3', '1'))
-    b.wire(('J3', '2'), (57, 31), (57, 33))
-    b.gnd((57, 33))
     nets = {v: [('J1', '1'), ('U1', '8'), ('C1', '1')],
             'GND': [('J1', '2'), ('U1', '4'), ('C1', '2'), ('J2', '2'), ('J3', '2')],
-            'IN': [('J2', '1'), ('U1', '3')], 'FB': [('U1', '2')], 'OUT': [('U1', '1'), ('J3', '1')]}
+            'IN': [('J2', '1'), ('U1', '3')], 'FB': [('U1', '2')], 'OUT': [('U1', '1')]}
+    if buffered:   # ชุด B ของชิปเดิม ต่อขาออกเข้าขาลบตรง ๆ
+        b.block = 'buf'
+        b.part('U1', 'Amplifier_Operational:LM358', 'LM358', (62, 31), unit=2)
+        b.link('OUT', ('core', (52, 30), 1), ('buf', ('U1', '5'), -1))
+        b.wire(('U1', '7'), (67, 31))
+        b.wire(('U1', '6'), (58, 32), (58, 36), (67, 36), (67, 31))
+        b.link('OUT2', ('buf', (67, 31), 1), ('out', ('J3', '1'), -1))
+        nets['OUT'].append(('U1', '5'))
+        nets['OUT2'] = [('U1', '7'), ('U1', '6'), ('J3', '1')]
+    else:
+        b.link('OUT', ('core', (52, 30), 1), ('out', ('J3', '1'), -1))
+        nets['OUT'].append(('J3', '1'))
+    b.block = 'out'
+    b.wire(('J3', '2'), (x, y), (x, y + 2))
+    b.gnd((x, y + 2))
+    b.block = 'core'
     if 'R1' not in values:   # บัฟเฟอร์: ขาออกต่อขาลบตรง ๆ
         b.wire(('U1', '2'), (41, 31), (41, 35), (52, 35), (52, 30))
         nets['OUT'] += nets.pop('FB')
-        return b.done(nets, TITLES['opamp_noninv'])
+        return b.done(nets)
     b.wire(('U1', '2'), (41, 31), (41, 36))
     b.part('R1', 'Device:R_US', values['R1'], (41, 38.5))
     b.wire((41, 36), ('R1', '1'))
@@ -354,31 +532,63 @@ def _opamp(b, values, spec):
         x = cx + 1.5
     nets['OUT'].append(prev)
     b.wire(prev, (52, 36), (52, 30))
-    return b.done(nets, TITLES['opamp_noninv'])
+    return b.done(nets)
 
 
-def _led(b, values, spec):
+def _led(b, values, spec, variant):
     v = _v(spec['supply_v'])
+    b.block = 'in'
     b.part('J1', 'Connector:Screw_Terminal_01x02', 'PWR_IN', (20, 30), mirror='y')
-    b.part('R1', 'Device:R_US', values['R1'], (27.5, 30), rot=90)
-    b.part('D1', 'Device:LED', values['D1'], (32, 33), rot=90)
-    b.wire(('J1', '1'), ('R1', '1'))
-    b.wire(('R1', '2'), (32, 30), ('D1', '2'))
-    b.wire(('D1', '1'), (32, 36))
-    b.gnd((32, 36))
     b.wire(('J1', '2'), (24, 31), (24, 33))
     b.gnd((24, 33))
-    return b.done({v: [('J1', '1'), ('R1', '1')], 'LED': [('R1', '2'), ('D1', '2')],
-                   'GND': [('D1', '1'), ('J1', '2')]}, TITLES['led'])
+    nets = {v: [('J1', '1')], 'GND': [('J1', '2')]}
+    start, shift = ('J1', '1'), 0
+    if variant == 'button':
+        b.part('SW1', 'Switch:SW_Push', 'ON', (28, 30))
+        b.wire(('J1', '1'), ('SW1', '1'))
+        nets = {v: [('SW1', '2')], 'VIN': [('J1', '1'), ('SW1', '1')], 'GND': [('J1', '2')]}
+        start, shift = ('SW1', '2'), 8
+    b.block = 'core'
+    if variant == 'triple':   # สามแขนงห้อยจากรางไฟ แต่ละดวงมีตัวต้านทานของตัวเอง
+        xs = (30, 38, 46)
+        for k, x in enumerate(xs, 1):
+            b.part(f'R{k}', 'Device:R_US', values[f'R{k}'], (x, 32.5))
+            b.part(f'D{k}', 'Device:LED', values[f'D{k}'], (x, 37), rot=90)
+        b.link(v, ('in', start, 1), ('core', (xs[0], 30), -1))
+        b.wire(*((x, 30) for x in xs))
+        for k, x in enumerate(xs, 1):
+            b.wire((x, 30), (f'R{k}', '1'))
+            b.wire((f'R{k}', '2'), (f'D{k}', '2'))
+            b.wire((f'D{k}', '1'), (x, 39.5))
+            b.gnd((x, 39.5))
+            nets[v].append((f'R{k}', '1'))
+            nets[f'LED{k}'] = [(f'R{k}', '2'), (f'D{k}', '2')]
+            nets['GND'].append((f'D{k}', '1'))
+        return b.done(nets)
+    b.part('R1', 'Device:R_US', values['R1'], (27.5 + shift, 30), rot=90)
+    b.part('D1', 'Device:LED', values['D1'], (32 + shift, 33), rot=90)
+    b.link(v, ('in', start, 1), ('core', ('R1', '1'), -1))
+    b.wire(('R1', '2'), (32 + shift, 30), ('D1', '2'))
+    b.wire(('D1', '1'), (32 + shift, 36))
+    b.gnd((32 + shift, 36))
+    nets[v].append(('R1', '1'))
+    nets['GND'].append(('D1', '1'))
+    nets['LED'] = [('R1', '2'), ('D1', '2')]
+    return b.done(nets)
 
 
 BUILD = {'555_astable': _astable, '555_monostable': _monostable, '555_pwm': _pwm,
          'lm317': _lm317, 'opamp_noninv': _opamp, 'led': _led}
 
 
-def template(circuit, picked, spec):
-    supply = spec.get('supply_v') or spec.get('vin_v')
-    return BUILD[circuit](_B(circuit, _v(supply)), dict(picked.values), spec)
+def template(circuit, picked, spec, variant='std', layout=0):
+    from .layout import arrange
+    from .variants import VARIANTS
+    draw = _lm78 if variant in ('78xx', 'ac78xx') else BUILD[circuit]
+    b = _B(circuit, _v(spec.get('supply_v') or spec.get('vin_v') or 0), split=layout > 0)
+    t = draw(b, dict(picked.values), spec, variant)
+    _, t.title, t.title_en = VARIANTS[circuit][variant]
+    return arrange(t, layout) if layout else t
 
 
 # ---------- เรขาคณิต: แยกสายเป็นท่อน ตัดท่อนที่มีจุดต่อตรงกลาง หาเส้นจากรูป ----------

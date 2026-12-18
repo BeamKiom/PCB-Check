@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 
-from .kicad_out import TITLES_EN, _field_style, _text_spots
+from .kicad_out import _field_style, _text_spots
 from .svg import primitives
 from .symbols import load
 from .templates import junctions, segments
@@ -13,7 +13,7 @@ UNIT = 0.254
 EDITOR = '6.5.61'
 PART, PIN, WIRE, TEXT = '#880000', '#880000', '#008800', '#000080'
 PREFIX = {'Device:R_US': 'R', 'Device:C': 'C', 'Device:C_Polarized': 'C', 'Device:R_Potentiometer': 'RV',
-          'Device:LED': 'D', 'Diode:1N4148': 'D', 'Diode:1N5822': 'D', 'Transistor_FET:IRF740': 'Q',
+          'Device:LED': 'D', 'Diode:1N4148': 'D', 'Diode:1N5822': 'D', 'Diode:1N4007': 'D', 'Diode_Bridge:KBU6A': 'BR', 'Switch:SW_Push': 'SW', 'Transistor_FET:IRF740': 'Q',
           'Connector:Screw_Terminal_01x02': 'J'}
 
 
@@ -92,7 +92,7 @@ def _part(p, sym, ids):
             path = re.sub(r'-?\d+\.\d+', lambda m: u(float(m.group())), g[1])
             shapes.append(f'PT~{path}~{PART}~1~0~none~{ids()}~0')
         else:
-            shapes.append(_pin(g, ids, numbers and sym.lib_id.split(':')[0] not in ('Device', 'Diode')))
+            shapes.append(_pin(g, ids, numbers and sym.lib_id.split(':')[0] not in ('Device', 'Diode', 'Switch')))
     attrs = (f'package`{p.footprint.split(":")[-1]}`spicePre`{PREFIX.get(p.lib_id, "U")}`'
              f'Manufacturer Part`{p.value}`')
     head = f'LIB~{u(p.at[0])}~{u(p.at[1])}~{attrs}~0~0~{ids()}~{uuid.uuid4().hex}'
@@ -129,7 +129,7 @@ def write_easyeda(t, title):
                       f'~{u(lb.at[0] + dx)}~{u(lb.at[1] - 0.6)}~Times New Roman~7pt~0')
     for x, y in junctions(t):
         shapes.append(f'J~{u(x)}~{u(y)}~2.5~#CC0000~{ids()}~0')
-    name = TITLES_EN.get(t.circuit, title)
+    name = t.title_en or title
     head = {'docType': '1', 'editorVersion': EDITOR, 'newgId': True, 'c_para': {'Prefix Start': '1'},
             'c_spiceCmd': 'null', 'hasIdFlag': True, 'uuid': uuid.uuid4().hex, 'x': '0', 'y': '0',
             'portOfADImportHack': '', 'importFlag': 0, 'transformList': ''}
