@@ -137,6 +137,23 @@ def _monostable(s):
     return _done(values, {'time_s': got}, [text], [e], [f't = 1.1 × R × C = 1.1 × {ohms(r)} × {farads(c)} = {fmt(got, "s")}'])
 
 
+IRF740_RDS_ON = 0.55   # Ω ที่ Vgs 10 V (datasheet)
+NE555_DROP = 1.7       # V ขาออก 555 ต่ำกว่าไฟเลี้ยงประมาณนี้
+
+
+def _heat_note(part, watts):
+    """ข้อควรระวังที่ตัวคำนวณเดิมไม่ได้ตรวจ: เกิน 1 W ตัวถัง TO-220 เปล่าร้อนเกินจับ (รีวิว 18 ธ.ค.)"""
+    return [f'{part} ร้อน ≈ {watts:.1f} W ต้องติดฮีทซิงก์'] if watts > 1 else []
+
+
+def _pwm_notes(supply, load):
+    notes = _heat_note('IRF740', load ** 2 * IRF740_RDS_ON)
+    if supply < 10:
+        notes.insert(0, f'ระวัง: ไฟ {supply:g} V ทำให้แรงดันเกต IRF740 เหลือ ≈ {supply - NE555_DROP:.1f} V ต่ำเกินจะเปิดเต็มที่ '
+                        f'(ใช้ไฟ ≥ 10 V หรือเปลี่ยนเป็น MOSFET logic-level เช่น IRLZ44N)')
+    return notes
+
+
 def _pwm(s):
     f, rv = s['freq_hz'], 50e3
     best = None
@@ -151,9 +168,10 @@ def _pwm(s):
     values = {'R1': ohms(ra), 'RV1': ohms(rv), 'D1': '1N4148', 'D2': '1N4148', 'C1': farads(c), 'C2': '10nF',
               'R2': '100', 'R3': '10k', 'Q1': 'IRF740', 'D3': '1N5822'}
     text, e = _ask('ความถี่', f, got, 'Hz')
+    notes = _pwm_notes(s['supply_v'], s['load_a'])
     steps = [f'f = 1.44 / ((Ra + RV) × C) = 1.44 / (({ohms(ra)} + {ohms(rv)}) × {farads(c)}) = {show(got, "Hz")}',
              f'duty = Ra / (Ra + RV) ถึง 100% = {low:.0%}–100%']
-    return _done(values, {'freq_hz': got, 'duty_min': low}, [text, f'ปรับ duty ได้ ≈ {low:.0%}–100%'], [e], steps)
+    return _done(values, {'freq_hz': got, 'duty_min': low}, [text, f'ปรับ duty ได้ ≈ {low:.0%}–100%', *notes], [e], steps)
 
 
 def _lm317(s):
@@ -166,7 +184,7 @@ def _lm317(s):
         values.update({'R1': '240', **({'R2': ohms(r2)} if r2 else {})})
         text, e = _ask('แรงดันออก', want, got, 'V')
         step = f'Vout = 1.25 × (1 + R2 / R1) = 1.25 × (1 + {ohms(r2)} / 240) = {fmt(got, "V")}' if r2 else 'Vout = 1.25 V'
-        return _done(values, {'vout_v': got}, [text], [e], [step])
+        return _done(values, {'vout_v': got}, [text, *_heat_note('LM317', (s['vin_v'] - want) * s['load_a'])], [e], [step])
     lo, hi = s['vout_min_v'], s['vout_max_v']
     best = None
     # R1 ไม่เกิน 360 Ω ให้มีกระแสผ่านอย่างน้อย ~3.5 mA ตาม datasheet; เสมอกันเลือก 240 Ω
@@ -189,7 +207,8 @@ def _lm317(s):
     adj = f'{ohms(r2)} + RV' if r2 else 'RV'
     steps = [f'Vout = 1.25 × (1 + ({adj}) / R1) โดย R1 = {ohms(r1)}, RV = 0–{ohms(pot)}',
              f'= {fmt(vmin, "V")} ถึง {fmt(vmax, "V")}']
-    return _done(values, {'vout_min_v': vmin, 'vout_max_v': vmax}, [t1, t2], [e1, e2], steps)
+    heat = _heat_note('LM317', (s['vin_v'] - lo) * s['load_a'])  # ร้อนสุดตอนหมุนไปแรงดันต่ำสุด
+    return _done(values, {'vout_min_v': vmin, 'vout_max_v': vmax}, [t1, t2, *heat], [e1, e2], steps)
 
 
 def _opamp(s):

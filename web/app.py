@@ -54,6 +54,7 @@ CIRCUIT_FAILED = 'ชื่อวงจรและระยะวาง: ตร
 app = FastAPI(title='PCB Checker', docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 _boards, _lock = {}, threading.Lock()  # {id: (เวลาที่ใช้ล่าสุด, board)} อยู่ใน RAM เท่านั้น
+_designs = {}  # ผลออกแบบวงจรแยกที่เก็บ กดออกแบบรัว ๆ จะได้ไม่ไล่บอร์ดที่อัปโหลดไว้ออก (รีวิว 18 ธ.ค.)
 
 
 class Rail(BaseModel):
@@ -73,8 +74,9 @@ class RerouteRequest(CheckRequest):
 
 def forget_old():
     with _lock:
-        for k in [k for k, (t, _) in _boards.items() if time.monotonic() - t > KEEP_SECONDS]:
-            del _boards[k]
+        for store in (_boards, _designs):
+            for k in [k for k, (t, _) in store.items() if time.monotonic() - t > KEEP_SECONDS]:
+                del store[k]
 
 
 def _cleaner():
@@ -86,21 +88,21 @@ def _cleaner():
 threading.Thread(target=_cleaner, daemon=True).start()
 
 
-def _save(board):
+def _save(board, store=_boards):
     now, key = time.monotonic(), secrets.token_urlsafe(16)
     with _lock:
-        while len(_boards) >= KEEP_BOARDS:
-            del _boards[min(_boards, key=lambda k: _boards[k][0])]
-        _boards[key] = now, board
+        while len(store) >= KEEP_BOARDS:
+            del store[min(store, key=lambda k: store[k][0])]
+        store[key] = now, board
     return key
 
 
-def _load(key):
+def _load(key, store=_boards):
     with _lock:
-        found = _boards.get(key)
+        found = store.get(key)
         if not found or time.monotonic() - found[0] > KEEP_SECONDS:
             raise HTTPException(404, 'บอร์ดนี้หมดเวลาแล้ว อัปโหลดใหม่อีกครั้ง')
-        _boards[key] = time.monotonic(), found[1]
+        store[key] = time.monotonic(), found[1]
         return found[1]
 
 
@@ -287,7 +289,7 @@ def design_build(body: DesignSpec):
     if isinstance(d, str):
         raise HTTPException(422, d)
     p = d.picked
-    key = _save({'design': d})
+    key = _save({'design': d}, _designs)
     return {'key': key, 'spec': d.spec, 'guessed': d.guessed, 'values': p.values, 'actual': p.actual, 'text': p.text,
             'warn': p.warn, 'ok': d.verified.ok, 'check': d.verified.text, 'advice': d.verified.advice,
             'svg': d.svg, 'steps': d.steps, 'title': d.template.title,
@@ -297,7 +299,7 @@ def design_build(body: DesignSpec):
 @app.get('/api/design/{key}/download')
 def design_download(key: str, format: Literal['kicad', 'easyeda'] = 'kicad'):
     try:
-        record = _load(key)
+        record = _load(key, _designs)
     except HTTPException:
         raise HTTPException(404, 'วงจรนี้หมดเวลาแล้ว กดออกแบบอีกครั้ง') from None
     d = record.get('design')

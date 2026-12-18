@@ -19,6 +19,9 @@ class Verified:
     advice: list = field(default_factory=list)
 
 
+MAX_ERROR = .25  # คลาดจากที่ขอเกินนี้ถือว่าแม่แบบทำไม่ได้ (เช่น PWM 100 kHz ได้แค่ 28 kHz)
+
+
 @lru_cache(maxsize=1)
 def _tables():
     return CircuitTable.load(), Table.load()
@@ -78,6 +81,8 @@ def _model_spec(text):
     if got is None:
         return None
     c = got['circuit']
+    if not isinstance(c, str):
+        return None
     if c == 'unknown':
         return got
     if c not in DESIGN_FIELDS or set(got) - {'circuit', *DESIGN_FIELDS[c]}:
@@ -103,5 +108,7 @@ def build(spec):
         return checked.problem
     s = checked.spec
     picked = pick(s)
+    if picked.error is not None and abs(picked.error) > MAX_ERROR:
+        return f'แม่แบบนี้ทำได้ใกล้สุด: {picked.text} คลาดเกิน {MAX_ERROR:.0%} จึงไม่ออกแบบให้'
     t = template(s['circuit'], picked, s)
     return Design(s, checked.guessed, picked, t, verify(t, picked, s), render_svg(t, style=False), list(picked.steps))

@@ -44,6 +44,8 @@ def check_spec(spec):
     if not isinstance(spec, dict):
         return Checked({}, problem='สเปกต้องเป็นชุดข้อมูล (JSON object)')
     circuit = spec.get('circuit')
+    if not isinstance(circuit, str):  # list/dict ใช้กับ `in` ไม่ได้ (รีวิว 18 ธ.ค.)
+        return Checked(spec, problem='ชื่อวงจรต้องเป็นข้อความ ' + unknown_text())
     if circuit == 'unknown':
         return Checked(spec, problem=unknown_text())
     if circuit not in CIRCUITS:
@@ -58,7 +60,7 @@ def check_spec(spec):
         if v is None:
             continue
         if k == 'color':
-            if v not in COLORS:
+            if not isinstance(v, str) or v not in COLORS:
                 return Checked(out, problem=f'สี LED ต้องเป็น {", ".join(COLOR_TH.values())}')
         elif not _num(v) or v <= 0:
             return Checked(out, problem=f'{LABELS[k][0]} ต้องเป็นตัวเลขมากกว่า 0')
@@ -118,6 +120,8 @@ def _limits(out):
         lo, hi = got
         if lo < 1.25:
             return 'LM317 จ่ายได้ต่ำสุด 1.25 V'
+        if out['vout_v'] is not None and out['vout_v'] <= 1.25:
+            return 'LM317 แบบค่าเดียวต้องมากกว่า 1.25 V (1.25 V พอดีคือต่อขา ADJ ลงกราวด์ แม่แบบนี้ยังไม่มี)'
         if hi > 37:
             return 'LM317 จ่ายได้สูงสุด 37 V'
         if out['vin_v'] > 40:
