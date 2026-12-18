@@ -276,6 +276,7 @@ aside strong { color: inherit; font-weight: 600; }
 #maker-by { font-weight: 600; }
 .spec-fields, #maker-fields { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .spec-fields label { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.spec-fields .maker-circuit { margin: 0; flex-basis: 100%; }
 #maker select, #maker-fields input { min-height: 40px; padding: 4px 10px; color: var(--ink); background: #fff; border: 1.5px solid var(--field); border-radius: 8px; }
 #maker-fields input { width: 7.5em; }
 .guess { padding: 0 8px; font-size: 13px; color: var(--warn-ink); background: var(--warn-soft); border-radius: 999px; }

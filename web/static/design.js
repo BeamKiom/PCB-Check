@@ -60,7 +60,12 @@
   const shownValue = ([key, , , k], v) => v === null || v === undefined ? '' : key === 'color' ? v : round(v * k);
 
   /* ---------- ฟอร์มสเปก ---------- */
-  for (const [key, [name]] of Object.entries(CIRCUITS)) $('maker-circuit').append(el('option', { value: key, textContent: name }));
+  // ชื่อวงจรแสดงเป็นข้อความอย่างเดียว (ผู้ใช้ขอ 18 ธ.ค.) จะเปลี่ยนวงจรให้พิมพ์ประโยคใหม่
+  let circuit = null;
+  function showCircuit(key) {
+    circuit = key;
+    $('maker-circuit').textContent = CIRCUITS[key][0];
+  }
 
   function drawFields(spec, guessed = []) {
     const box = $('maker-fields');
@@ -83,7 +88,6 @@
   }
 
   function readFields() {
-    const circuit = $('maker-circuit').value;
     const spec = { circuit };
     for (const f of CIRCUITS[circuit][1]) {
       const [key, , , k] = f;
@@ -93,12 +97,10 @@
     return spec;
   }
 
-  $('maker-circuit').addEventListener('change', () => drawFields({ circuit: $('maker-circuit').value }));
-
   /* ---------- ถามและออกแบบ ---------- */
   async function design(spec) {
     current = await call('/api/design/build', { spec });
-    $('maker-circuit').value = spec.circuit;
+    showCircuit(spec.circuit);
     drawFields(current.spec, current.guessed);
     showResult();
   }
@@ -108,7 +110,7 @@
     busy($('maker-go'), 'กำลังอ่านประโยค…', $('maker-error'), async () => {
       const r = await call('/api/design/parse', { text: $('maker-text').value });
       $('maker-by').textContent = r.by === 'model' ? 'AI (โมเดล) เข้าใจว่า:' : 'อ่านด้วยกฎจับคำ (ไม่ได้ใช้โมเดล) เข้าใจว่า:';
-      $('maker-circuit').value = r.spec.circuit;
+      showCircuit(r.spec.circuit);
       drawFields(r.spec, r.guessed);
       $('maker-spec').hidden = false;
       if (r.problem) {
