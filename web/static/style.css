@@ -349,3 +349,76 @@ aside strong { color: inherit; font-weight: 600; }
 .pages a:hover { color: var(--silk); background: rgba(255,255,255,.08); }
 .pages a[aria-current="page"] { color: var(--mask); background: var(--silk); font-weight: 600; }
 body:not(.at-start) .pages { display: none; }
+
+/* ---------- โทนมืดให้เข้ากับหน้าแรก (navy ดำ + ทองแดงเรืองฟ้าอมเขียว) ----------
+   แผ่น PCB ในภาพบอร์ดยังเขียวตามจริง และกระดาษ schematic ยังขาวแบบ KiCad */
+:root {
+  --night: #03060f; --night-2: #050a1c; --panel: #0b1226; --panel-2: #111a33; --well: #070d1d; --edge: #1f2a47; --edge-2: #2d3b60;
+  --glow: #3ee8b5; --glow-2: #29c6ff;
+  --paper: var(--panel); --ink: #e8eefc; --ink-soft: #93a3c4; --line: var(--edge); --field: #3a4a6e;
+  --silk: #e8eefc; --silk-soft: #93a3c4; --danger: #ff6b81; --danger-soft: rgba(255, 90, 110, .12);
+  --warn-soft: rgba(245, 179, 1, .12); --warn-ink: #ffd666;
+}
+body, .at-start { background: radial-gradient(1200px 520px at 70% 115%, rgba(41, 198, 255, .14), transparent 70%),
+  linear-gradient(180deg, var(--night-2), var(--night)); color: var(--ink); }
+header { background: rgba(3, 6, 15, .82); border-bottom: 1px solid var(--edge); backdrop-filter: blur(8px); }
+.main { color: #03140f; background: linear-gradient(90deg, var(--glow), var(--glow-2)); }
+.main:hover { background: linear-gradient(90deg, var(--glow), var(--glow-2)); box-shadow: 0 8px 28px rgba(62, 232, 181, .32); }
+.main:disabled, #maker .main:disabled, #check:disabled, #widen-download:disabled { color: #5d6b8c; background: var(--panel-2); box-shadow: none; }
+.quiet, .extra input::file-selector-button { color: var(--ink); border-color: var(--edge-2); }
+.quiet:hover, .extra input::file-selector-button:hover { background: rgba(255, 255, 255, .06); }
+#maker .quiet { color: var(--glow); border-color: rgba(62, 232, 181, .45); }
+#maker .quiet:hover { background: rgba(62, 232, 181, .08); }
+.drop { border-color: rgba(62, 232, 181, .55); background-color: rgba(10, 21, 48, .7); }
+.drop:hover, .drop.over { background-color: rgba(41, 198, 255, .08); border-color: var(--glow-2); }
+#upload-error, #maker .error { background: rgba(179, 33, 58, .85); }
+.switch, .key { background: rgba(3, 6, 15, .85); }
+.switch button:hover { background: rgba(255, 255, 255, .08); }
+#picked { background: var(--panel); }
+
+aside, #check-bar { background: var(--well); border-color: var(--edge); }
+aside section { background: var(--panel); border: 1px solid var(--edge); box-shadow: none; }
+.invite { border: 1px dashed var(--edge-2); background: transparent !important; }
+.invite .link, .rail-info .link, .rail-info .link:hover { color: var(--glow-2); }
+.rail-info .link:hover { background: rgba(41, 198, 255, .1); }
+.tabs { background: var(--panel-2); }
+.tabs button[aria-selected=true] { color: var(--ink); background: #1b2647; box-shadow: none; }
+.sum:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.sum.bad { --edge: rgba(255, 107, 129, .35); }
+.sum.warn { --edge: rgba(255, 214, 102, .3); }
+.sum.good { --c: var(--glow); --bg: rgba(62, 232, 181, .08); --edge: rgba(62, 232, 181, .3); }
+.rail-row input, #maker-text, #maker select, #maker-fields input, .reroute-row select { color: var(--ink); background: var(--well); border-color: var(--field); }
+.rail-row input:focus { border-color: var(--glow-2); outline-color: rgba(41, 198, 255, .35); }
+.rail-row .open:hover, #issues button:hover { color: var(--ink); background: var(--panel-2); }
+.rail-more, .amps input.guess { background: var(--panel-2); }
+#circuits button { color: var(--ink); background: var(--panel-2); border-left-color: var(--glow); }
+#circuits button:hover, #circuits button.on { background: #18244a; }
+#circuits button:has(.guess) { border-left-color: var(--edge-2); }
+#circuits .name.guess { color: var(--ink-soft); }
+#circuits .ok, #passed li::before { color: var(--glow); border-color: var(--glow); }
+#advice button:hover, #advice button.on, #widen-short button:hover, #widen-short button.on { background: rgba(245, 179, 1, .14); }
+#circuits .fix strong, #advice strong { color: var(--warn-ink); }
+.gauge svg { background: var(--edge); }
+#widen { color: #03140f; background: linear-gradient(90deg, var(--glow), var(--glow-2)); }
+#widen:hover { background: linear-gradient(90deg, var(--glow), var(--glow-2)); box-shadow: 0 8px 28px rgba(62, 232, 181, .32); }
+#reroute { color: var(--glow); background: transparent; border-color: var(--glow); }
+#reroute:hover:not(:disabled) { background: rgba(62, 232, 181, .08); }
+#widen-title.good { color: var(--glow); background: rgba(62, 232, 181, .1); }
+
+#maker { color: var(--ink); background: linear-gradient(180deg, rgba(17, 26, 51, .92), rgba(11, 18, 38, .92)); border: 1px solid var(--edge);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5), 0 0 0 1px rgba(62, 232, 181, .04); }
+#maker-text:focus, #maker select:focus, #maker input:focus { outline-color: rgba(41, 198, 255, .45); }
+.chip { color: var(--glow); background: rgba(62, 232, 181, .08); border-color: rgba(62, 232, 181, .3); }
+.chip:hover { background: rgba(62, 232, 181, .16); }
+#maker-spec, .spec-chip, .calc { background: var(--panel-2); }
+.play-steps li { color: var(--ink-soft); background: var(--panel-2); }
+.play-steps li::before { color: var(--ink); background: var(--edge-2); }
+.play-steps li.done { color: var(--glow); background: rgba(62, 232, 181, .1); }
+.spec-chip.circuit { color: #03140f; background: var(--glow); }
+#maker-check.ok { color: var(--glow); }
+.sheet { border-color: var(--edge); }
+.pages a[aria-current="page"] { color: #03140f; background: linear-gradient(90deg, var(--glow), var(--glow-2)); }
+.demo-trace path { stroke: var(--glow); }
+.switch button[aria-pressed=true] { color: #03140f; background: linear-gradient(90deg, var(--glow), var(--glow-2)); }
+:root { --bench: #050a1c; }
+#view { background: radial-gradient(900px 420px at 50% 110%, rgba(41, 198, 255, .12), transparent 70%), var(--night); }
