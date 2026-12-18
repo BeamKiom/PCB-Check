@@ -24,6 +24,8 @@ button { cursor: pointer; touch-action: manipulation; }
 
 header { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 8px 24px; color: var(--silk); background: var(--mask); }
 h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; white-space: nowrap; }
+h1 .home { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+h1 .home img { border-radius: 50%; }
 #file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--silk-soft); font-size: 15px; }
 
 .main { min-height: 48px; padding: 8px 24px; border: 0; border-radius: 8px; color: #2b2005; background: var(--gold); font-weight: 600;

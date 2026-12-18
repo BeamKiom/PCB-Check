@@ -1,227 +1,39 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="th">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0c3f2b">
-<title>ตรวจ PCB</title>
-<link rel="preload" href="fonts/plex-thai-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
-<link rel="icon" href="icon.svg">
-<script src="app.js" defer></script>
-<script src="design.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PCB Studio · ออกแบบและตรวจ PCB ด้วย Deep Learning</title>
+  <link rel="stylesheet" href="hero.css">
+  <link rel="icon" href="icon.svg">
+  <script type="module" src="hero.js"></script>
 </head>
-<body class="at-start">
-<header>
-  <h1><img src="icon.svg" alt="" width="28" height="28">ตรวจ PCB</h1>
-  <span id="file-name"></span>
-  <button id="again" class="quiet" hidden>เปลี่ยนบอร์ด</button>
-</header>
+<body>
+  <header class="nav">
+    <a class="brand" href="./">
+      <img src="logo.png" alt="โลโก้สาขาวิศวกรรมอิเล็กทรอนิกส์ มทส." width="64" height="64">
+      <span><b>PCB Studio</b><small>วิศวกรรมอิเล็กทรอนิกส์ มทส.</small></span>
+    </a>
+  </header>
 
-<main id="start">
-  <div class="intro">
-    <h2>ตรวจบอร์ดก่อนส่งผลิต</h2>
-    <p>ใส่ไฟล์ Gerber แล้วดูว่าเส้นไฟกว้างพอกับกระแสไหม และมีทองแดงตรงไหนชิดรู ชิดขอบ หรือชิดกันเกินไป</p>
-    <svg class="demo" viewBox="0 0 440 190" role="img" aria-label="ตัวอย่าง: เส้น +12V กว้าง 0.25 มิลลิเมตร แต่ที่ 2 แอมป์ควรกว้าง 0.78 มิลลิเมตร">
-      <g class="demo-trace">
-        <path d="M58 60H150L185 95H330" stroke-width="6"/>
-        <path d="M58 160H382" stroke-width="18"/>
-      </g>
-      <g class="demo-pad">
-        <circle cx="50" cy="60" r="17"/><circle cx="338" cy="95" r="17"/><circle cx="50" cy="160" r="17"/><circle cx="390" cy="160" r="17"/>
-      </g>
-      <g class="demo-hole">
-        <circle cx="50" cy="60" r="8"/><circle cx="338" cy="95" r="8"/><circle cx="50" cy="160" r="8"/><circle cx="390" cy="160" r="8"/>
-      </g>
-      <rect class="demo-box" x="84" y="42" width="226" height="71" rx="3"/>
-      <text x="84" y="28">+12V ที่ 2 A: กว้าง 0.25 ควร 0.78 mm</text>
-    </svg>
-  </div>
-
-  <form id="upload">
-    <label class="drop" id="drop">
-      <input type="file" id="gerber" accept=".zip" required>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <strong id="gerber-name">ลากไฟล์ Gerber (.zip) มาวาง</strong>
-      <span id="gerber-hint">หรือคลิกเพื่อเลือกไฟล์</span>
-    </label>
-    <div class="extra">
-      <label class="file" for="design">ไฟล์โปรเจกต์ PCB (.json ของ EasyEDA หรือ .kicad_pcb) <span>ไม่มีก็ได้</span></label>
-      <input type="file" id="design" accept=".json,.kicad_pcb" aria-describedby="design-help">
-      <small id="design-help">ใส่ไฟล์นี้แล้วระบบจะรู้ชื่อเส้นและอุปกรณ์ จึงเดากระแสและตรวจการต่อวงจรให้ได้</small>
+  <main class="hero">
+    <section class="copy">
+      <p class="eyebrow">Deep Learning · Qwen3-1.7B fine-tuned</p>
+      <h1><span class="line">ออกแบบและตรวจ</span><br><span class="accent">PCB ด้วย Deep Learning</span></h1>
+      <p class="lead">พิมพ์เป็นประโยคแล้วได้ schematic พร้อมโหลดเข้า KiCad หรือส่ง Gerber มาให้ AI ตรวจว่าเส้นทองแดงรับกระแสไหว และต่อวงจรถูก</p>
+      <div class="actions">
+        <a class="btn primary" href="app.html#maker">สร้างวงจร <span aria-hidden="true">→</span></a>
+        <a class="btn ghost" href="app.html">ตรวจสอบ PCB</a>
+      </div>
+      <ul class="facts">
+        <li><b>94.5%</b> อ่านประโยคถูก</li>
+        <li><b>KiCad · EasyEDA</b></li>
+      </ul>
+    </section>
+    <div class="stage" aria-hidden="true">
+      <canvas id="board"></canvas>
+      <p class="caption">บอร์ดควบคุมมอเตอร์ PWM ของจริง · ลายทองแดงจาก Gerber</p>
     </div>
-    <button id="open" class="main" disabled>เปิดบอร์ด</button>
-    <p class="error" id="upload-error" role="alert"></p>
-    <small>รองรับบอร์ด 1–2 ชั้นจาก KiCad และ EasyEDA ไฟล์ของคุณใช้ตรวจเท่านั้น และถูกลบภายใน 1 ชั่วโมงหลังเลิกใช้</small>
-  </form>
-
-  <section id="maker" aria-labelledby="maker-title">
-    <div class="design-head">
-      <h2 id="maker-title">ออกแบบวงจรใหม่</h2>
-      <p>พิมพ์ว่าอยากได้วงจรอะไร AI จะอ่านประโยค เลือกค่าอุปกรณ์ วาด schematic และให้โหลดไปเปิดใน KiCad หรือ EasyEDA ได้
-        (ทำได้ 6 วงจรที่เรียน: ไฟกะพริบ 555, ตั้งเวลา 555, PWM มอเตอร์, LM317, ขยายสัญญาณ LM358, LED)</p>
-    </div>
-    <form id="maker-ask">
-      <label for="maker-text">อยากได้วงจรอะไร</label>
-      <div class="design-row">
-        <input id="maker-text" maxlength="300" required autocomplete="off" placeholder="เช่น ไฟกะพริบ 2 ครั้งต่อวินาที ใช้ถ่าน 9V">
-        <button id="maker-go" class="main">ออกแบบ</button>
-      </div>
-      <div class="examples" aria-label="ตัวอย่างประโยค">
-        <span>ลองกด:</span>
-        <button type="button" class="chip">ไฟกะพริบ 1 Hz ใช้ถ่าน 9V</button>
-        <button type="button" class="chip">แหล่งจ่าย 5V จากอะแดปเตอร์ 12V</button>
-        <button type="button" class="chip">ขยายสัญญาณ 10 เท่า ไฟเลี้ยง 12V</button>
-      </div>
-      <p class="error" id="maker-error" role="alert"></p>
-    </form>
-
-    <form id="maker-spec" hidden>
-      <p><span id="maker-by"></span></p>
-      <div class="spec-fields">
-        <p class="maker-circuit">วงจร: <strong id="maker-circuit"></strong></p>
-        <span id="maker-fields"></span>
-        <button id="maker-again" class="quiet">ออกแบบใหม่ตามค่านี้</button>
-      </div>
-      <p class="error" id="maker-spec-error" role="alert"></p>
-    </form>
-
-    <div id="maker-result" hidden>
-      <ol class="play-steps" id="play-steps" aria-label="ขั้นตอนการออกแบบ">
-        <li>อ่านประโยค</li><li>คำนวณค่า</li><li>วางอุปกรณ์</li><li>ลากสาย</li><li>ตรวจซ้ำ</li>
-      </ol>
-      <div class="design-body">
-        <div class="design-left">
-          <div id="maker-chips" class="spec-chips"></div>
-          <ol id="maker-calc" class="calc"></ol>
-          <p id="maker-actual"></p>
-          <p id="maker-check" role="status"></p>
-          <h3>อุปกรณ์</h3>
-          <ul id="maker-parts" class="parts"></ul>
-        </div>
-        <figure id="maker-figure" class="sheet"></figure>
-      </div>
-      <div class="design-actions">
-        <button type="button" id="play-skip" class="quiet">ข้าม</button>
-        <button type="button" id="play-again" class="quiet">เล่นอีกครั้ง</button>
-        <span class="grow"></span>
-        <button type="button" id="maker-kicad" class="main">โหลดไฟล์ KiCad (.zip)</button>
-        <button type="button" id="maker-easyeda" class="main">โหลดไฟล์ EasyEDA Std (.json)</button>
-      </div>
-      <small id="maker-help">KiCad: แตก zip แล้วเปิดไฟล์ .kicad_pro · EasyEDA Std: File → Open → EasyEDA Source แล้วเลือกไฟล์ .json
-        (อุปกรณ์ยังไม่ผูกเลขชิ้นส่วน LCSC ถ้าจะสั่งของต้องเลือกเอง)</small>
-    </div>
-  </section>
-</main>
-
-<main id="work" hidden>
-  <section id="view" aria-label="ภาพบอร์ด">
-    <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div class="tools">
-      <div class="switch" role="group" aria-label="ด้านของบอร์ด">
-        <button data-layer="top" aria-pressed="true">ด้านบน</button>
-        <button data-layer="bottom" aria-pressed="false">ด้านล่าง</button>
-      </div>
-      <div class="switch" role="group" aria-label="ก่อนหรือหลังขยายเส้น" id="versions" hidden>
-        <button data-version="before" aria-pressed="false">ก่อนแก้</button>
-        <button data-version="after" aria-pressed="true">หลังแก้</button>
-      </div>
-      <div class="switch" role="group" aria-label="ซูม">
-        <button id="zoom-out" aria-label="ซูมออก">−</button>
-        <button id="zoom-in" aria-label="ซูมเข้า">+</button>
-        <button id="fit">ทั้งบอร์ด</button>
-      </div>
-    </div>
-    <ul class="key" aria-label="ความหมายของสี">
-      <li class="k-copper">ทองแดง</li><li class="k-pad">pad</li><li class="k-rail">เส้นไฟ</li><li class="k-issue">จุดที่ควรแก้</li><li class="k-advice">ข้อแนะนำ</li>
-    </ul>
-    <div id="picked" hidden>
-      <span id="picked-name"></span>
-      <button id="picked-add" class="main">ตั้งเป็นเส้นไฟ</button>
-    </div>
-  </section>
-  <aside>
-    <div id="summary" aria-label="สรุปผล">
-      <button id="sum-issues" class="sum bad" data-tab="result" data-jump="result"><b>–</b><span>ต้องแก้</span></button>
-      <button id="sum-advice" class="sum warn" data-tab="result" data-jump="advice-box"><b>–</b><span>ข้อแนะนำ</span></button>
-      <button id="sum-passed" class="sum good" data-tab="result" data-jump="passed-section"><b>–</b><span>ผ่าน</span></button>
-    </div>
-    <div class="tabs" role="tablist" aria-label="หัวข้อ">
-      <button role="tab" id="tab-btn-result" data-tab="result" aria-controls="tab-result">ผลตรวจ</button>
-      <button role="tab" id="tab-btn-circuits" data-tab="circuits" aria-controls="tab-circuits">วงจร</button>
-      <button role="tab" id="tab-btn-rails" data-tab="rails" aria-controls="tab-rails">เส้นไฟ</button>
-    </div>
-    <div class="panels">
-      <div id="tab-result" role="tabpanel" aria-labelledby="tab-btn-result">
-        <section id="before-check" class="invite">
-          <h2>ตรวจความกว้างเส้นไฟ</h2>
-          <p>ดูกระแสของแต่ละเส้นในแท็บ <button type="button" class="link" data-tab="rails">เส้นไฟ</button> แล้วกด "ตรวจบอร์ด" ด้านล่าง</p>
-        </section>
-        <section id="result" hidden>
-          <h2 id="result-title" role="status"></h2>
-          <ol id="issues"></ol>
-        </section>
-        <section id="widen-box" hidden>
-          <h2>ให้ช่วยแก้</h2>
-          <p class="hint">ขยายเส้นไฟที่แคบเกินกระแสเท่าที่ทำได้ โดยเว้นห่างเส้นอื่นอย่างน้อย 0.3 mm ไม่ขยับอุปกรณ์</p>
-          <button id="widen" class="main">ขยายเส้นที่แคบ</button>
-          <div id="reroute-tools" hidden>
-            <p class="hint">หรือให้ Freerouting จัดเส้นใหม่ทั้งบอร์ด อุปกรณ์อยู่ที่เดิม เส้นไฟกว้างตามกระแส ใช้เวลาถึง 1 นาที</p>
-            <div class="reroute-row">
-              <label for="reroute-layer">ลากเส้นที่</label>
-              <select id="reroute-layer"></select>
-              <button id="reroute">จัดเส้นใหม่ทั้งบอร์ด</button>
-            </div>
-            <p id="reroute-why"></p>
-          </div>
-          <p class="error" id="widen-error" role="alert"></p>
-          <div id="widen-result" hidden>
-            <p id="widen-title" role="status"></p>
-            <ol id="widen-short"></ol>
-            <ul id="widen-notes"></ul>
-            <button id="widen-download" class="main" disabled>โหลด Gerber ใหม่</button>
-            <small id="widen-warning">ไฟล์นี้ไม่ตรงกับโปรเจกต์ EasyEDA ของคุณแล้ว ถ้าแก้ในโปรแกรมต่อ ให้แก้ตามรูปนี้ด้วย</small>
-          </div>
-        </section>
-        <section id="advice-box" hidden>
-          <h2>ข้อแนะนำการต่อวงจร</h2>
-          <p id="advice-note"></p>
-          <ol id="advice"></ol>
-        </section>
-        <section id="passed-section" hidden>
-          <div id="passed-box"><h3>ผ่านแล้ว</h3><ul id="passed"></ul></div>
-          <div id="skipped-box"><h3>ยังไม่ได้ตรวจ</h3><ul id="skipped"></ul></div>
-          <small>เป็นการตรวจเบื้องต้น ควรตรวจ DRC ในโปรแกรมออกแบบและดูกติกาของโรงงานก่อนสั่งผลิต</small>
-        </section>
-      </div>
-      <div id="tab-circuits" role="tabpanel" aria-labelledby="tab-btn-circuits" hidden>
-        <section id="circuits-box">
-          <h2>วงจรบนบอร์ดนี้</h2>
-          <p id="board-line"></p>
-          <ol id="circuits"></ol>
-        </section>
-        <section id="no-design" class="invite" hidden>
-          <h2>ยังไม่มีไฟล์โปรเจกต์</h2>
-          <p>แนบไฟล์โปรเจกต์ (.json ของ EasyEDA หรือ .kicad_pcb) แล้วจะบอกชื่อวงจร เดากระแส และตรวจการต่อวงจรให้ได้</p>
-          <ul>
-            <li>EasyEDA: เปิดหน้า PCB แล้วเลือก File → Export → EasyEDA Source (.json)</li>
-            <li>KiCad: ใช้ไฟล์ .kicad_pcb ในโฟลเดอร์โปรเจกต์ได้เลย</li>
-          </ul>
-        </section>
-      </div>
-      <div id="tab-rails" role="tabpanel" aria-labelledby="tab-btn-rails" hidden>
-        <section>
-          <h2>เส้นไฟและกระแสสูงสุด</h2>
-          <p id="rails-note"></p>
-          <div id="rails"></div>
-        </section>
-      </div>
-    </div>
-    <div id="check-bar">
-      <p class="error" id="check-error" role="alert"></p>
-      <button id="check" class="main">ตรวจบอร์ด</button>
-    </div>
-  </aside>
-</main>
+  </main>
 </body>
 </html>

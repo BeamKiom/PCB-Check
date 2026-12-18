@@ -1,0 +1,56 @@
+@font-face { font-family: Plex; font-weight: 400; src: url(fonts/plex-thai-400.woff2); unicode-range: U+0E00-0E7F, U+200C-200D, U+25CC; }
+@font-face { font-family: Plex; font-weight: 600; src: url(fonts/plex-thai-600.woff2); unicode-range: U+0E00-0E7F, U+200C-200D, U+25CC; }
+@font-face { font-family: Plex; font-weight: 400; src: url(fonts/plex-latin-400.woff2); unicode-range: U+0000-00FF, U+2013-2026, U+2212; }
+@font-face { font-family: Plex; font-weight: 600; src: url(fonts/plex-latin-600.woff2); unicode-range: U+0000-00FF, U+2013-2026, U+2212; }
+
+:root { --ink: #e8eefc; --muted: #93a3c4; --copper: #3ee8b5; --cyan: #29c6ff; --bg: #03060f; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: Plex, "Leelawadee UI", Tahoma, sans-serif; color: var(--ink); overflow: hidden;
+  background:
+    radial-gradient(60% 45% at 68% 88%, rgba(41, 198, 255, .16), transparent 70%),
+    radial-gradient(80% 70% at 30% 10%, #0b1636 0%, transparent 60%),
+    linear-gradient(180deg, #050a1c 0%, var(--bg) 100%);
+}
+body::after { /* เม็ดเกรนจาง ๆ ให้พื้นมืดไม่แบน */
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .05;
+  background-image: radial-gradient(#fff 0.6px, transparent 0.6px); background-size: 3px 3px;
+}
+.nav { position: fixed; top: 0; left: 0; right: 0; padding: 22px clamp(20px, 5vw, 64px); z-index: 2; }
+.brand { display: inline-flex; gap: 16px; align-items: center; color: var(--ink); text-decoration: none; }
+.brand img { border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 0 24px rgba(41,198,255,.25); }
+.brand b { display: block; font-size: 24px; letter-spacing: .3px; }
+.brand small { display: block; font-size: 15px; color: var(--muted); }
+
+.hero { position: relative; height: 100%; display: grid; grid-template-columns: minmax(320px, 680px); align-items: center;
+        padding: 90px clamp(20px, 5vw, 64px) 40px; gap: 12px; }
+.copy { position: relative; z-index: 1; max-width: 680px; }
+.eyebrow { margin: 0 0 14px; font-size: 13px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--copper); }
+h1 { margin: 0; font-size: clamp(32px, 3.6vw, 60px); line-height: 1.15; font-weight: 600; }
+h1 .line, h1 .accent { white-space: nowrap; }
+h1 .accent { background: linear-gradient(90deg, var(--copper), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { margin: 20px 0 32px; font-size: 17.5px; line-height: 1.7; color: var(--muted); max-width: 46ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 28px; border-radius: 999px;
+       font-size: 17px; font-weight: 600; text-decoration: none; transition: transform .2s, box-shadow .2s, background .2s; }
+.btn.primary { color: #03140f; background: linear-gradient(90deg, var(--copper), var(--cyan));
+               box-shadow: 0 10px 36px rgba(62, 232, 181, .28), inset 0 1px 0 rgba(255,255,255,.4); }
+.btn.ghost { color: var(--ink); border: 1.5px solid rgba(147, 163, 196, .45); background: rgba(10, 18, 40, .35); backdrop-filter: blur(6px); }
+.btn:hover { transform: translateY(-2px); }
+.btn.primary:hover { box-shadow: 0 14px 44px rgba(62, 232, 181, .42); }
+.btn.ghost:hover { border-color: var(--cyan); background: rgba(41, 198, 255, .08); }
+.btn:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 40px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+.facts b { color: var(--ink); font-weight: 600; }
+
+.stage { position: fixed; inset: 0; z-index: 0; }
+#board { width: 100%; height: 100%; display: block; }
+.caption { position: absolute; bottom: 18px; right: clamp(20px, 5vw, 64px); margin: 0; font-size: 12.5px; color: rgba(147,163,196,.7); }
+
+@media (max-width: 880px) {
+  body { overflow: auto; }
+  .hero { grid-template-columns: 1fr; align-items: end; padding-bottom: 48px; }
+  .copy { background: linear-gradient(180deg, transparent, rgba(3,6,15,.75) 18%); padding-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }

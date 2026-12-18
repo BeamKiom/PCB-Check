@@ -280,7 +280,7 @@ def test_circuit_check_failure_does_not_break_upload(power_supply, monkeypatch):
 
 
 def test_results_page_has_tabs_summary_and_check_bar():
-    page = client.get('/').text
+    page = client.get('/app.html').text
     for part in ('id="summary"', 'id="tab-result"', 'id="tab-circuits"', 'id="tab-rails"', 'role="tablist"', 'id="check-bar"'):
         assert part in page
     assert page.index('id="check-bar"') < page.index('id="check"')
@@ -326,7 +326,7 @@ def test_download_has_warning_file(power_supply):
 
 
 def test_results_page_has_widen_button():
-    page = client.get('/').text
+    page = client.get('/app.html').text
     for part in ('id="widen"', 'id="widen-result"', 'id="widen-download"', 'data-version="after"'):
         assert part in page
 
@@ -419,6 +419,19 @@ def test_reroute_waits_for_the_one_running(routable, monkeypatch):
 
 
 def test_results_page_has_reroute_button():
-    page = client.get('/').text
+    page = client.get('/app.html').text
     for part in ('id="reroute"', 'id="reroute-layer"', 'id="reroute-why"', 'id="reroute-tools"'):
         assert part in page
+
+
+def test_home_is_landing_page_with_two_buttons():
+    page = client.get('/').text
+    assert 'id="board"' in page and 'hero.js' in page and 'logo.png' in page
+    assert 'href="app.html#maker"' in page and 'href="app.html"' in page
+    for path in ('/hero.js', '/hero.css', '/board.json', '/logo.png', '/vendor/three.module.js', '/vendor/three.core.js'):
+        assert client.get(path).status_code == 200, path
+
+
+def test_app_page_moved_and_links_home():
+    page = client.get('/app.html').text
+    assert 'id="maker"' in page and 'id="start"' in page and 'href="./"' in page
