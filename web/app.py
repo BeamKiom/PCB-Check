@@ -276,9 +276,9 @@ class DesignSpec(BaseModel):
     spec: dict
     variant: str | None = Field(default=None, max_length=20)      # ผู้ใช้กดเลือกแบบ
     layout: int = Field(default=0, ge=0, lt=LAYOUTS)
-    turn: int | None = Field(default=None, ge=0, le=10 ** 6)      # ขอวงจรชนิดนี้มาแล้วกี่ครั้ง (หน้าเว็บจำ)
+    shuffle: bool = False                                          # สุ่มแบบและผังให้
     text: str = Field(default='', max_length=300)                  # ประโยคที่พิมพ์ ใช้ช่วยเลือกแบบ
-    after: tuple[str, Annotated[int, Field(ge=0, lt=LAYOUTS)]] | None = None   # "ขอแบบอื่น" ต่อจากหน้าตานี้
+    last: tuple[str, Annotated[int, Field(ge=0, lt=LAYOUTS)]] | None = None   # หน้าตาล่าสุด สุ่มครั้งนี้ต้องไม่ซ้ำ
 
 
 @app.post('/api/design/parse')
@@ -296,13 +296,10 @@ def design_build(body: DesignSpec):
     circuit, variant, layout = body.spec.get('circuit'), body.variant or 'std', body.layout
     if keys:
         known = VARIANTS[circuit]
-        if variant not in known or body.after and body.after[0] not in known:
+        if variant not in known:
             raise HTTPException(422, 'ไม่รู้จักแบบนี้ของวงจรที่ขอ')
-        if body.after:
-            looks = [choose(circuit, keys, n) for n in range(len(keys) * LAYOUTS)]
-            variant, layout = looks[(looks.index(body.after) + 1) % len(looks)] if body.after in looks else looks[0]
-        elif body.turn is not None:
-            variant, layout = choose(circuit, keys, body.turn, body.text)
+        if body.shuffle:
+            variant, layout = choose(circuit, keys, body.text, body.last)
     switched = bool(keys) and variant not in keys
     d = design.build(body.spec, keys[0] if switched else variant, layout)
     if isinstance(d, str):
@@ -311,8 +308,7 @@ def design_build(body: DesignSpec):
     key = _save({'design': d}, _designs)
     return {'key': key, 'spec': d.spec, 'guessed': d.guessed, 'values': p.values, 'actual': p.actual, 'text': p.text,
             'warn': p.warn, 'ok': d.verified.ok, 'check': d.verified.text, 'advice': d.verified.advice,
-            'variant': d.variant, 'layout': d.layout, 'layouts': LAYOUTS, 'switched': switched,
-            'variants': [[k, VARIANTS[circuit][k][0]] for k in keys],
+            'variant': d.variant, 'layout': d.layout, 'switched': switched,
             'svg': d.svg, 'steps': d.steps, 'title': d.template.title,
             'parts': [[x.ref, x.value] for x in d.template.parts if not x.ref.startswith('#') and x.unit == 1]}
 

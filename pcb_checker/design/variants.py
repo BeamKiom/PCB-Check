@@ -1,4 +1,5 @@
-"""แบบของแต่ละวงจร (เอกสารออกแบบ 2026-12-18): รายชื่อ แบบที่ใช้กับสเปกได้ และการเลือกแบบตามครั้งที่ขอ"""
+"""แบบของแต่ละวงจร (เอกสารออกแบบ 2026-12-18): รายชื่อ แบบที่ใช้กับสเปกได้ และการสุ่มแบบ"""
+import random
 import re
 
 from .layout import LAYOUTS
@@ -60,10 +61,10 @@ def options(spec):
     return out
 
 
-def choose(circuit, keys, turn, text=''):
-    """ครั้งที่ turn ของวงจรนี้ → (แบบ, ผัง) ไม่ซ้ำจนกว่าจะครบทุกแบบทุกผัง"""
+def choose(circuit, keys, text='', last=None, rng=random):
+    """สุ่ม (แบบ, ผัง) จากแบบที่ใช้ได้ คำในประโยคช่วยจำกัดแบบ และไม่ซ้ำหน้าตาล่าสุด (last)"""
     for pattern, wanted in HINTS[circuit]:
         if re.search(pattern, text, re.I) and wanted & set(keys):
             keys = [k for k in keys if k in wanted]
             break
-    return keys[turn % len(keys)], (turn % len(keys) + turn // len(keys)) % LAYOUTS
+    return rng.choice([(k, n) for k in keys for n in range(LAYOUTS) if (k, n) != last])

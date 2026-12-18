@@ -1,5 +1,6 @@
 """17 แบบ × 3 ผัง: วงจรต้องต่อเหมือนที่ประกาศ ตัวคำนวณเดิมตรวจผ่าน และของบนแผ่นไม่ทับกัน"""
 import itertools
+import random
 
 import pytest
 
@@ -61,13 +62,11 @@ def test_variant_is_right_in_every_layout(c, e, v, n):
 
 
 @pytest.mark.parametrize('c', VARIANTS)
-def test_looks_differ_between_turns(c):
-    """ขอซ้ำแล้วต้องได้รูปใหม่จนครบทุกแบบทุกผัง"""
+def test_every_look_is_a_different_picture(c):
     spec = {'circuit': c, **BASE[c][0]}
-    keys = options(spec)
-    seen = [choose(c, keys, n) for n in range(len(keys) * LAYOUTS)]
-    assert len(set(seen)) == len(keys) * LAYOUTS
-    assert len({design.build(spec, *s).svg for s in seen}) == len(seen)
+    looks = [(v, n) for v in options(spec) for n in range(LAYOUTS)]
+    assert len({design.build(spec, *look).svg for look in looks}) == len(looks)
+    assert {choose(c, options(spec), rng=random.Random(k)) for k in range(300)} == set(looks)
 
 
 def test_layouts_keep_the_same_circuit():
@@ -103,8 +102,8 @@ def test_transformer_has_enough_voltage():
 
 
 def test_words_in_sentence_steer_the_choice():
-    keys = options({'circuit': 'lm317', 'vout_v': 5})
-    assert {choose('lm317', keys, n, 'ใช้ LM317 จ่าย 5V')[0] for n in range(12)} == {'std', 'protect'}
-    assert choose('lm317', keys, 0, 'จ่าย 5V จากหม้อแปลง')[0] == 'ac78xx'
-    assert choose('555_monostable', options({'circuit': '555_monostable', 'time_s': 5}), 0, 'กดปุ่มแล้วติด 5 วินาที')[0] in ('button', 'button_adj')
-    assert {choose('555_pwm', options({'circuit': '555_pwm'}), n, 'คุมความเร็วมอเตอร์')[0] for n in range(6)} == {'std'}
+    got = lambda c, spec, text: {choose(c, options({'circuit': c, **spec}), text, rng=random.Random(k))[0] for k in range(60)}
+    assert got('lm317', {'vout_v': 5}, 'ใช้ LM317 จ่าย 5V') == {'std', 'protect'}
+    assert got('lm317', {'vout_v': 5}, 'จ่าย 5V จากหม้อแปลง') == {'ac78xx'}
+    assert got('555_monostable', {'time_s': 5}, 'กดปุ่มแล้วติด 5 วินาที') == {'button', 'button_adj'}
+    assert got('555_pwm', {}, 'คุมความเร็วมอเตอร์') == {'std'}

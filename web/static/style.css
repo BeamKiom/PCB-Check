@@ -423,8 +423,4 @@ aside section { background: var(--panel); border: 1px solid var(--edge); box-sha
 :root { --bench: #050a1c; }
 #view { background: radial-gradient(900px 420px at 50% 110%, rgba(41, 198, 255, .12), transparent 70%), var(--night); }
 
-/* เลือกแบบวงจรและสลับผัง */
-.looks, #maker-variants { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.looks { margin: 14px 0; }
-.chip[aria-pressed="true"] { color: #03140f; background: var(--glow); border-color: var(--glow); font-weight: 600; }
 #maker-look-error.note { color: var(--warn-ink); background: var(--warn-soft); border-color: transparent; }
