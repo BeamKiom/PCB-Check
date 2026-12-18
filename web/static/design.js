@@ -20,10 +20,10 @@
     led: ['ไฟ LED กับตัวต้านทาน', [['supply_v', 'ไฟเลี้ยง', 'V', 1], ['led_a', 'กระแส LED', 'mA', 1000], ['color', 'สี', '', 0]]],
   };
   const COLORS = { red: 'แดง', yellow: 'เหลือง', green: 'เขียว', blue: 'น้ำเงิน', white: 'ขาว' };
-  // เครื่องที่ตั้งลดภาพเคลื่อนไหว (Windows: ปิด Animation effects) แสดงผลเสร็จทันที ใส่ ?motion=on ในลิงก์เพื่อเล่นตอนนำเสนอ
-  const still = new URLSearchParams(location.search).get('motion') === 'on' ? { matches: false }
-    : matchMedia('(prefers-reduced-motion: reduce)');
-  if (!(still instanceof MediaQueryList)) document.documentElement.classList.add('motion-on');
+  // เล่นขั้นตอนการวาดเสมอ แม้เครื่องตั้งลดภาพเคลื่อนไหว (Windows ปิด Animation effects) เพราะการวาดทีละสายคือจุดที่ต้องการโชว์
+  // (ผู้ใช้ขอ 18 ธ.ค.) มีปุ่มข้ามให้กดเสมอ ใส่ ?motion=off ในลิงก์ถ้าต้องการให้ขึ้นเสร็จทันที
+  const still = { matches: new URLSearchParams(location.search).get('motion') === 'off' };
+  if (!still.matches) document.documentElement.classList.add('motion-on');
 
   let current = null, play = 0;   // ผลล่าสุด และเลขรอบการเล่น (เปลี่ยนเมื่อกดข้าม/เล่นใหม่)
 
@@ -187,19 +187,20 @@
     $('play-skip').hidden = false;
     for (const e of [...all.chips, ...all.calc, ...all.parts, ...all.wires]) e.classList.remove('shown');
     all.steps.forEach(s => s.classList.remove('now', 'done'));
+    // [รายการ, เวลาต่อชิ้น ms]: อุปกรณ์วางทีละตัว สายลากทีละเส้นช้าพอให้เห็น (PWM 38 เส้น ≈ 11 วินาที)
+    const spread = (list, total) => Math.min(450, total / Math.max(1, list.length));
     const stages = [
-      [all.chips, 1400], [all.calc, 1800], [all.parts, 2200], [all.wires, 2800], [[], 600],
+      [all.chips, spread(all.chips, 1400)], [all.calc, spread(all.calc, 1800)], [all.parts, 250], [all.wires, 300], [[], 600],
     ];
-    for (const [i, [list, time]] of stages.entries()) {
+    for (const [i, [list, gap]] of stages.entries()) {
       if (!live()) return;
       all.steps[i].classList.add('now');
-      const gap = list.length ? Math.min(450, time / list.length) : time;
       for (const e of list) {
         if (!live()) return;
         e.classList.add('shown');
         await sleep(gap);
       }
-      if (!list.length) await sleep(time);
+      if (!list.length) await sleep(gap);
       all.steps[i].classList.replace('now', 'done');
     }
     if (live()) finish();
