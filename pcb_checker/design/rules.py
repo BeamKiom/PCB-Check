@@ -20,6 +20,9 @@ COLORS = (('red', r'แดง|red'), ('yellow', r'เหลือง|yellow'), (
           ('blue', r'น้ำเงิน|ฟ้า|blue'), ('white', r'ขาว|white'))
 VIN = re.compile(r'(จาก|อะแดปเตอร์|adapter|ไฟเข้า|ขาเข้า|input|vin)[^\d]{0,12}$', re.I)
 
+IS_VIN = re.compile(r'(จาก|อะแดปเตอร์|adapter|หม้อแปลง|แบต|ถ่าน|ไฟเข้า|ขาเข้า|input|vin|from)[^\d]{0,15}$', re.I)
+IS_VOUT = re.compile(r'(เป็น|เหลือ|ไฟออก|ขาออก|output|vout)[^\d]{0,5}$', re.I)
+
 
 def _quantities(text):
     """[(หน่วย, ค่า, ค่าปลายช่วงหรือ None, ตำแหน่ง)] เรียงตามตำแหน่ง"""
@@ -43,6 +46,23 @@ def _quantities(text):
                 out.append((unit, lo, hi, m.start()))
                 taken.append((m.start(), m.end()))
     return sorted(out, key=lambda q: q[3])
+
+
+def lm317_volts(text):
+    """แรงดันเข้า/ออกที่ประโยคบอกชัด ("5V จากอะแดปเตอร์ 12V") หรือ None ถ้าไม่ชัด ใช้ตรวจคำตอบของโมเดล"""
+    text = text or ''
+    volts = [q for q in _quantities(text) if q[0] == 'V']
+    if len(volts) != 2:
+        return None
+    into = [q for q in volts if IS_VIN.search(text[:q[3]])]
+    out = [q for q in volts if q not in into]
+    if not into and IS_VOUT.search(text[:volts[1][3]]):   # "แปลงไฟ 12V เป็น 5V"
+        into, out = volts[:1], volts[1:]
+    if len(into) != 1 or into[0][2] is not None:
+        return None
+    one = out[0][2] is None
+    return {'vout_v': out[0][1] if one else None, 'vout_min_v': None if one else out[0][1],
+            'vout_max_v': out[0][2], 'vin_v': into[0][1]}
 
 
 def _kind(text):

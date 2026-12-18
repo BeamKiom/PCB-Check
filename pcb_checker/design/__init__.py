@@ -104,10 +104,16 @@ def _model_spec(text):
 
 
 def parse(text):
-    """ประโยค → (สเปก, 'model' | 'rules'): ถามโมเดลก่อน ใช้กฎจับคำเมื่อไม่มีโมเดลหรือโมเดลตอบผิดรูปแบบ"""
-    from .rules import parse_rules
+    """ประโยค → (สเปก, 'model' | 'checked' | 'rules'): ถามโมเดลก่อน ใช้กฎจับคำเมื่อไม่มีโมเดลหรือโมเดลตอบผิดรูปแบบ
+    'checked' = โมเดลตอบ แต่แรงดันเข้า/ออกของ LM317 ไม่ตรงกับที่ประโยคบอกชัด จึงแก้ตามประโยค"""
+    from .rules import lm317_volts, parse_rules
     spec = _model_spec(text)
-    return (spec, 'model') if spec is not None else (parse_rules(text), 'rules')
+    if spec is None:
+        return parse_rules(text), 'rules'
+    volts = lm317_volts(text) if spec['circuit'] == 'lm317' else None
+    if volts and any(spec.get(k) != v for k, v in volts.items()):
+        return {**spec, **volts}, 'checked'
+    return spec, 'model'
 
 
 def build(spec, variant='std', layout=0):

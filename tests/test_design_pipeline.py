@@ -54,3 +54,31 @@ def test_prompt_fields_match_spec_fields():
     from pcb_checker.design.spec import CIRCUITS
     from pcb_checker.llm_format import DESIGN_FIELDS
     assert DESIGN_FIELDS == {k: v['fields'] for k, v in CIRCUITS.items()}
+
+
+def _model_says(monkeypatch, **volts):
+    spec = {'circuit': 'lm317', 'vout_v': None, 'vout_min_v': None, 'vout_max_v': None, 'vin_v': None, 'load_a': None} | volts
+    monkeypatch.setattr(interpret, 'ask', lambda m, timeout=60: design_answer(spec))
+
+
+def test_swapped_lm317_volts_follow_the_sentence(monkeypatch):
+    """โมเดล v3 ตอบแบบนี้จริง (18 ธ.ค.): สลับไฟเข้ากับไฟออก หรือเอาไฟเข้าเป็นไฟออก"""
+    _model_says(monkeypatch, vout_v=15, vin_v=9, load_a=1)
+    spec, by = design.parse('แหล่งจ่าย 9V 1A จากอะแดปเตอร์ 15V')
+    assert (spec['vout_v'], spec['vin_v'], spec['load_a'], by) == (9, 15, 1, 'checked')
+    _model_says(monkeypatch, vout_v=12)
+    spec, by = design.parse('แหล่งจ่าย 5V จากอะแดปเตอร์ 12V')
+    assert (spec['vout_v'], spec['vin_v'], by) == (5, 12, 'checked')
+
+
+def test_right_lm317_answer_is_untouched(monkeypatch):
+    _model_says(monkeypatch, vout_v=5, vin_v=12)
+    assert design.parse('แปลงไฟ 12V เป็น 5V')[1] == 'model'
+
+
+def test_impossible_request_is_not_turned_around(monkeypatch):
+    """ขอ 12V จากไฟ 5V ทำไม่ได้จริง ต้องบอกผู้ใช้ ไม่ใช่สลับให้เงียบ ๆ"""
+    _model_says(monkeypatch, vout_v=12, vin_v=5)
+    spec, by = design.parse('แหล่งจ่าย 12V จากอะแดปเตอร์ 5V')
+    assert (spec['vout_v'], spec['vin_v'], by) == (12, 5, 'model')
+    assert isinstance(design.build(spec), str)

@@ -115,7 +115,8 @@
     e.preventDefault();
     busy($('maker-go'), 'กำลังอ่านประโยค…', $('maker-error'), async () => {
       const r = await call('/api/design/parse', { text: $('maker-text').value });
-      $('maker-by').textContent = r.by === 'model' ? 'AI (โมเดล) เข้าใจว่า:' : 'อ่านด้วยกฎจับคำ (ไม่ได้ใช้โมเดล) เข้าใจว่า:';
+      $('maker-by').textContent = r.by === 'model' ? 'AI (โมเดล) เข้าใจว่า:'
+        : r.by === 'checked' ? 'AI (โมเดล) เข้าใจว่า: (ระบบตรวจแล้วแก้ไฟเข้า/ไฟออกให้ตรงกับประโยค)' : 'อ่านด้วยกฎจับคำ (ไม่ได้ใช้โมเดล) เข้าใจว่า:';
       showCircuit(r.spec.circuit);
       drawFields(r.spec, r.guessed);
       $('maker-spec').hidden = false;
