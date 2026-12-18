@@ -1,6 +1,14 @@
 """สร้างบอร์ดเล็ก ๆ เป็นไฟล์ Gerber จริงสำหรับทดสอบ"""
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def fresh_rates():
+    """ทุกเทสต์มาจาก IP เดียวกัน ต้องเริ่มนับโควตาใหม่ทุกครั้ง"""
+    from web import app
+    for rate in app.RATES.values():
+        rate.hits.clear()
+
 OUTLINE = [(0, 0, 20, 0), (20, 0, 20, 20), (20, 20, 0, 20), (0, 20, 0, 0)]
 
 

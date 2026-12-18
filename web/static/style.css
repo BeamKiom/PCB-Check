@@ -310,7 +310,7 @@ aside strong { color: inherit; font-weight: 600; }
 .sheet svg { display: block; width: 100%; height: auto; max-height: 560px; }
 .design-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .design-actions .grow { flex: 1; }
-#maker-result > small { color: var(--ink-soft); }
+#maker-ask > small, #maker-result > small { color: var(--ink-soft); }
 
 /* รูป schematic (สีเดียวกับที่ใช้ใน SVG แบบไฟล์เดี่ยว) */
 .schematic .part path, .schematic .part line, .schematic .part circle, .schematic .part polyline {

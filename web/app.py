@@ -35,10 +35,18 @@ from pcb_checker.design.kicad_out import project_zip
 from pcb_checker.design.spec import CIRCUITS as CIRCUITS_DESIGN, check_spec, unknown_text
 
 from . import jobs
+from .limits import Gate, Rate, visitor
 
-MAX_UPLOAD = 20 * 2**20
-KEEP_SECONDS, KEEP_BOARDS = 55 * 60, 40
-WORKERS = threading.BoundedSemaphore(2)  # งานหนักพร้อมกันได้ 2 งาน ที่เหลือต่อคิว
+MAX_UPLOAD, MAX_JSON = 20 * 2**20, 2 * 2**20
+KEEP_SECONDS, KEEP_BOARDS, KEEP_DESIGNS = 55 * 60, 40, 300
+# คนรอทุกคิวรวมกันต้องน้อยกว่า 40 thread ของ FastAPI ไม่งั้นหน้าเว็บจะค้างทั้งหมด
+WORKERS = Gate(threading.BoundedSemaphore(2), waiting=8)   # งานหนักพร้อมกันได้ 2 งาน ที่เหลือต่อคิว
+UPLOADS = Gate(threading.BoundedSemaphore(4), waiting=4)
+MODEL = Gate(threading.BoundedSemaphore(4), waiting=10)
+ROUTING = Gate(ROUTE_LOCK, waiting=2)
+BUSY = 'มีคนใช้อยู่เยอะ ลองใหม่อีกครั้ง'
+# ครั้งต่อนาทีต่อ IP ตั้งเผื่อคนทั้งห้องที่ใช้ Wi-Fi เดียวกันและมี IP เดียวกัน
+RATES = {'parse': Rate(40), 'build': Rate(90), 'board': Rate(40), 'reroute': Rate(4)}
 TABLE = Table.load()
 CIRCUITS = CircuitTable.load()
 NO_DESIGN = 'การต่อวงจร: ไม่ได้แนบไฟล์โปรเจกต์'
@@ -79,6 +87,8 @@ def forget_old():
         for store in (_boards, _designs):
             for k in [k for k, (t, _) in store.items() if time.monotonic() - t > KEEP_SECONDS]:
                 del store[k]
+    for rate in RATES.values():
+        rate.forget_old()
 
 
 def _cleaner():
@@ -93,7 +103,7 @@ threading.Thread(target=_cleaner, daemon=True).start()
 def _save(board, store=_boards):
     now, key = time.monotonic(), secrets.token_urlsafe(16)
     with _lock:
-        while len(store) >= KEEP_BOARDS:
+        while len(store) >= (KEEP_DESIGNS if store is _designs else KEEP_BOARDS):
             del store[min(store, key=lambda k: store[k][0])]
         store[key] = now, board
     return key
@@ -117,7 +127,7 @@ def _board(key):
 
 def _run(job, *args):
     if not WORKERS.acquire(timeout=120):
-        raise HTTPException(503, 'มีคนใช้อยู่เยอะ ลองใหม่อีกครั้ง')
+        raise HTTPException(503, BUSY)
     try:
         return jobs.run(job, *args)
     except jobs.JobError as e:
@@ -133,12 +143,30 @@ def _read(file):
     return data
 
 
+def rate_for(path):
+    if path.startswith('/api/design/'):
+        return RATES['parse' if path.endswith('/parse') else 'build']
+    return RATES['reroute' if path.endswith('/reroute') else 'board']
+
+
+def _refuse(request):
+    """คำตอบปฏิเสธ หรือ None ถ้ารับคำขอนี้ได้"""
+    size = request.headers.get('content-length')
+    if size is None and 'transfer-encoding' in request.headers:   # ไม่บอกขนาดล่วงหน้า อาจส่งมาไม่จบ
+        return JSONResponse({'detail': 'คำขอต้องบอกขนาด'}, 411)
+    upload = request.url.path == '/api/boards'
+    if not (size or '0').isdigit() or int(size or 0) > (2 * MAX_UPLOAD + 10_000 if upload else MAX_JSON):
+        return JSONResponse({'detail': 'ไฟล์ใหญ่เกิน 20 MB' if upload else 'ข้อมูลใหญ่เกินไป'}, 413)
+    if request.method == 'POST':
+        wait = rate_for(request.url.path).wait(visitor(request.client.host if request.client else ''))
+        if wait:
+            return JSONResponse({'detail': f'ใช้ถี่เกินไป รออีก {wait} วินาทีแล้วลองใหม่'}, 429, {'Retry-After': str(wait)})
+    return None
+
+
 @app.middleware('http')
 async def guard(request: Request, call_next):
-    size = request.headers.get('content-length', '0')
-    if not size.isdigit() or int(size) > 2 * MAX_UPLOAD + 10_000:
-        return JSONResponse({'detail': 'ไฟล์ใหญ่เกิน 20 MB'}, 413)
-    response = await call_next(request)
+    response = _refuse(request) or await call_next(request)
     response.headers['Content-Security-Policy'] = "default-src 'self'; frame-ancestors 'none'"
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Cache-Control'] = 'no-cache'
@@ -148,6 +176,15 @@ async def guard(request: Request, call_next):
 # ฟังก์ชันด้านล่างเป็น def ธรรมดา FastAPI จึงรันใน thread แยก คนอื่นใช้เว็บต่อได้ระหว่างรอ
 @app.post('/api/boards')
 def upload(gerber: UploadFile = File(), design: UploadFile | None = File(default=None)):
+    if not UPLOADS.acquire(timeout=60):
+        raise HTTPException(503, BUSY)
+    try:
+        return _upload(gerber, design)
+    finally:
+        UPLOADS.release()
+
+
+def _upload(gerber, design):
     saved, drawing, nets, info = _run(jobs.open_board, _read(gerber), _read(design) if design else None)
     stem = Path(gerber.filename or 'gerber.zip').stem[:80] or 'gerber'
     roles, by_model = net_roles(nets)
@@ -229,12 +266,12 @@ def widen(key: str, body: CheckRequest):
 def reroute(key: str, body: RerouteRequest):
     """ปุ่ม B (spec 4.4): Freerouting ใช้ CPU หนัก จึงจัดเส้นได้ทีละงาน"""
     record = _board(key)
-    if not ROUTE_LOCK.acquire(timeout=ROUTE_WAIT):
+    if not ROUTING.acquire(timeout=ROUTE_WAIT):
         raise HTTPException(503, 'มีคนจัดเส้นอยู่ ลองใหม่อีกสักครู่')
     try:
         out = _run(jobs.reroute_board, record['board'], _rails(body), body.layer)
     finally:
-        ROUTE_LOCK.release()
+        ROUTING.release()
     return {**_fix_result(record, 'rerouted', *out), 'unrouted': out[0].unrouted}
 
 
@@ -283,7 +320,12 @@ class DesignSpec(BaseModel):
 
 @app.post('/api/design/parse')
 def design_parse(body: DesignText):
-    spec, by = design.parse(body.text.strip())
+    if not MODEL.acquire(timeout=30):
+        raise HTTPException(503, BUSY)
+    try:
+        spec, by = design.parse(body.text.strip())
+    finally:
+        MODEL.release()
     if spec.get('circuit') not in CIRCUITS_DESIGN:
         raise HTTPException(422, unknown_text())
     checked = check_spec(spec)
