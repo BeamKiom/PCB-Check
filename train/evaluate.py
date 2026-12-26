@@ -5,10 +5,12 @@
   python -m train.evaluate --model Qwen/Qwen3-1.7B --name before       โมเดลก่อนเทรน
   python -m train.evaluate --model Qwen/Qwen3-1.7B --adapter out/lora --name after
   python -m train.evaluate --rules --data data/test_design.jsonl --name rules-design   กฎจับคำงานออกแบบ (ไม่ใช้ GPU)
+  python -m train.evaluate --model Qwen/Qwen3-1.7B --shots 3 --name fewshot            โมเดลก่อนเทรน + ตัวอย่างใน prompt
 ผลเก็บที่ results/<name>.json
 """
 import argparse
 import json
+import random
 from collections import Counter
 from pathlib import Path
 
@@ -165,6 +167,27 @@ def keyword_answers(rows):
             for r in rows]
 
 
+def add_shots(rows, train, n, seed=2026):
+    """ใส่ตัวอย่างถาม-ตอบ n คู่จากชุดเทรนก่อนคำถามจริง (few-shot) ทุกข้อของงานเดียวกันได้ตัวอย่างชุดเดียวกัน
+    เลือกจากครึ่งที่สั้นกว่าเพื่อไม่ให้ prompt ยาวเกิน งานออกแบบเวียนให้ครบทุกวงจร"""
+    picked = {}
+    for key in {(r['task'], r.get('variant')) for r in rows}:
+        pool = sorted((r for r in train if (r['task'], r.get('variant')) == key),
+                      key=lambda r: sum(len(m['content']) for m in r['messages'][1:]))
+        if key[0] != 'design':  # ประโยคงานออกแบบสั้นอยู่แล้ว ใช้ทั้งหมดเพื่อให้มีครบทุกวงจร
+            pool = pool[:max(n, len(pool) // 2)]
+        random.Random(seed).shuffle(pool)
+        if key[0] == 'design':
+            turn = Counter()
+            order = []
+            for r in pool:
+                order.append((turn[r['want']['circuit']], r))
+                turn[r['want']['circuit']] += 1
+            pool = [r for _, r in sorted(order, key=lambda x: x[0])]
+        picked[key] = [m for r in pool[:n] for m in r['messages'][1:]]
+    return [{**r, 'messages': [r['messages'][0], *picked[r['task'], r.get('variant')], *r['messages'][1:]]} for r in rows]
+
+
 def model_answers(rows, model_id, adapter, batch):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -177,7 +200,7 @@ def model_answers(rows, model_id, adapter, batch):
     model.eval()
     out = []
     for i in range(0, len(rows), batch):
-        prompts = [tok.apply_chat_template(r['messages'][:2], tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        prompts = [tok.apply_chat_template(r['messages'][:-1], tokenize=False, add_generation_prompt=True, enable_thinking=False)
                    for r in rows[i:i + batch]]
         x = tok(prompts, return_tensors='pt', padding=True, add_special_tokens=False).to(model.device)
         with torch.no_grad():
@@ -240,12 +263,17 @@ def main():
     ap.add_argument('--adapter')
     ap.add_argument('--name')
     ap.add_argument('--batch', type=int, default=8)
+    ap.add_argument('--shots', type=int, default=0, help='จำนวนตัวอย่างจากชุดเทรนที่ใส่ใน prompt')
     ap.add_argument('--limit', type=int, help='ใช้แค่กี่ข้อแรก สำหรับลองว่ารันได้')
     ap.add_argument('--data', default=ROOT / 'data' / 'test.jsonl')
     args = ap.parse_args()
     if args.keyword + args.table + args.rules + bool(args.model) != 1:
         ap.error('เลือก --keyword, --table, --rules หรือ --model อย่างใดอย่างหนึ่ง')
     rows = load(args.data)[:args.limit]
+    if args.shots:
+        if not args.model:
+            ap.error('--shots ใช้กับ --model เท่านั้น')
+        rows = add_shots(rows, load(ROOT / 'data' / 'train.jsonl'), args.shots)
     task = rows[0]['task'] if rows else 'nets'
     current = task in ('current', 'circuit')
     mode = 'keyword' if args.keyword else 'table' if args.table else 'rules' if args.rules else 'model'

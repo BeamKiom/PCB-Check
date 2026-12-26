@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from train.evaluate import keyword_answers, score
@@ -150,3 +152,41 @@ def test_compare_keeps_design_out_of_current_table():
     current = {'exact': .5, 'within_one': .8}
     g = groups({'d': design, 'c': current})
     assert list(g['design']) == ['d'] and list(g['current']) == ['c']
+
+
+# few-shot: ตัวเทียบ "prompt อย่างเดียว" ใส่ตัวอย่างจากชุดเทรนให้โมเดลที่ยังไม่จูน
+def _train_and_test(name):
+    from train.evaluate import ROOT, load
+    return load(ROOT / 'data' / 'train.jsonl'), load(ROOT / 'data' / name)
+
+
+def test_few_shot_puts_examples_between_system_and_question():
+    from train.evaluate import add_shots
+    train, rows = _train_and_test('test_design.jsonl')
+    got = add_shots(rows, train, 7)
+    assert len(got) == len(rows)
+    m = got[0]['messages']
+    assert [x['role'] for x in m] == ['system'] + ['user', 'assistant'] * 7 + ['user', 'assistant']
+    assert m[0] == rows[0]['messages'][0] and m[-2:] == rows[0]['messages'][1:]
+    assert len(rows[0]['messages']) == 3  # ไม่แก้ของเดิม
+
+
+def test_few_shot_design_shows_every_circuit_and_unknown():
+    from train.evaluate import add_shots
+    train, rows = _train_and_test('test_design.jsonl')
+    shown = {json.loads(x['content'])['circuit'] for x in add_shots(rows, train, 7)[0]['messages'][2:-1:2]}
+    assert len(shown) == 7 and 'unknown' in shown
+
+
+@pytest.mark.parametrize('name', ['test.jsonl', 'test_current.jsonl', 'test_circuit.jsonl', 'test_design_human.jsonl'])
+def test_few_shot_examples_come_from_train_same_task_and_repeat_the_same(name):
+    from train.evaluate import add_shots
+    train, rows = _train_and_test(name)
+    known = {(r['task'], r.get('variant'), r['messages'][1]['content'], r['messages'][2]['content']) for r in train}
+    got = add_shots(rows, train, 3)
+    assert got == add_shots(rows, train, 3)
+    for r in got:
+        shots = r['messages'][1:-2]
+        assert len(shots) == 6
+        for q, a in zip(shots[::2], shots[1::2]):
+            assert (r['task'], r.get('variant'), q['content'], a['content']) in known
